@@ -78,6 +78,8 @@ export function createUi(root, api) {
     empireTarget: "",
     overlay: "none",
     sandbox: false,
+    panelHidden: false,
+    turn: 0,
     message: "",
     passDevice: false,
     godPick: "ceres",
@@ -282,39 +284,48 @@ export function createUi(root, api) {
               <span>Drag to pan</span>
             </div>
             <div class="map-stage">
-              ${worldView ? `${ground}<div class="map" style="grid-template-columns: repeat(${visCols}, ${view.tilePx}px)">${tiles.join("")}</div>` : `<canvas id="city-canvas" width="${Math.max(320, view.mapW || 640)}" height="${Math.max(240, view.mapH || 360)}"></canvas>`}
+              ${worldView ? `${ground}<div class="map" style="grid-template-columns: repeat(${visCols}, ${view.tilePx}px)">${tiles.join("")}</div>` : view.tab === "advise" ? advisorBoard(state, snap) : `<canvas id="city-canvas" width="${Math.max(320, view.mapW || 640)}" height="${Math.max(240, view.mapH || 360)}"></canvas>`}
             </div>
           </div>
-          <aside class="side-dock">
+          <aside class="side-dock ${view.panelHidden ? "hidden-panel" : ""}">
+            ${view.panelHidden ? `<button class="panel-show" data-panel-toggle>‹</button>` : `
             <div class="panel-top">
-              <button data-overlay-cycle class="${view.overlay !== "none" ? "primary" : ""}">Overlay · ${view.overlay === "none" ? "map" : view.overlay}</button>
+              <button data-overlay-cycle class="${view.overlay !== "none" ? "primary" : ""}">Overlay</button>
+              <button data-panel-toggle title="Hide panel">›</button>
             </div>
             <div class="panel-main">
-              <button data-tab="advise" class="panel-wide ${view.tab === "advise" ? "primary" : ""}">Advisors</button>
-              <button data-tab="world" class="panel-wide ${view.tab === "world" ? "primary" : ""}">Empire</button>
+              <button data-tab="advise" class="${view.tab === "advise" ? "primary" : ""}">Advisors</button>
+              <button data-tab="world" class="${view.tab === "world" ? "primary" : ""}">Empire</button>
             </div>
             <div class="panel-small">
-              <button data-tab="city" class="${view.tab === "city" ? "primary" : ""}">City</button>
-              <button data-zoom="-1">Out</button>
-              <button data-zoom="1">In</button>
-              <button data-tab="family" class="${view.tab === "family" ? "primary" : ""}">Family</button>
+              <button data-tab="city" class="${view.tab === "city" ? "primary" : ""}">Mission</button>
+              <button data-rotate="-1">↺</button>
+              <button data-rotate="1">↻</button>
+              <button data-north>N</button>
             </div>
-            <div class="store-list">
-              <span>Wheat <b>${r.wheat}</b></span>
-              <span>Olives <b>${r.olives}</b></span>
-              <span>Clay <b>${r.clay}</b></span>
-              <span>Timber <b>${r.timber}</b></span>
-            </div>
-            ${view.tab === "advise" ? `<div class="advisor-grid">${ADVISORS.map((a) => `<button data-advisor="${a.id}" class="${view.advisor === a.id ? "primary" : ""}">${a.name}</button>`).join("")}</div>` : ""}
-            <div class="sheet">${panelHtml(state, snap)}</div>
-            ${view.tab === "build" ? constructDock(state) : ""}
+            <div class="panel-space">${view.tab === "build" ? constructDock(state) : view.message ? `<p>${view.message}</p>` : ""}</div>
             <div class="build-grid">
-              ${BUILD_GROUPS.map((g) => `<button data-group="${g.id}" class="${view.tab === "build" && view.buildGroup === g.id ? "primary" : ""}">${g.name}</button>`).join("")}
+              <button data-group="land" class="${view.buildGroup === "land" ? "primary" : ""}">Housing</button>
               <button data-build="clear">Clear</button>
-              <button data-build="road">Road</button>
-              <button data-tab="tools">Tools</button>
+              <button data-build="road">Roads</button>
+              <button data-group="safety">Water</button>
+              <button data-group="care">Health</button>
+              <button data-group="gods">Religion</button>
+              <button data-group="care">Schools</button>
+              <button data-group="gods">Shows</button>
+              <button data-group="hall">Forum</button>
+              <button data-group="safety">Works</button>
+              <button data-group="forces">Army</button>
+              <button data-group="industry">Industry</button>
+              <button data-group="food">Farms</button>
+              <button data-group="decor">Decor</button>
             </div>
-            <button class="primary end-turn" data-act="end">End turn</button>
+            <div class="panel-foot">
+              <button data-undo>Undo</button>
+              <button data-messages>News</button>
+              <button data-rotate="1">Turn</button>
+              <button data-act="end">End</button>
+            </div>`}
           </aside>
         </div>
       </main>
@@ -343,14 +354,25 @@ export function createUi(root, api) {
       <section class="construct-dock" aria-label="Construction panel">
         ${group ? `<div class="construct-sub">
           <div class="construct-subhead">
-            <button data-group-back="1">Groups</button>
+            <button data-group-back="1">Back</button>
             <b>${group.name}</b>
           </div>
           <div class="construct-choices">${choices}</div>
-        </div>` : `<p class="construct-hint">Tap a construction group</p>`}
-        <div class="construct-cats">
-          ${BUILD_GROUPS.map((g) => `<button class="construct-cat ${view.buildGroup === g.id ? "active" : ""}" data-group="${g.id}"><b>${g.name}</b><small>${g.hint}</small></button>`).join("")}
-        </div>
+        </div>` : ""}
+      </section>
+    `;
+  }
+
+  function advisorBoard(state, snap) {
+    const city = snap.city;
+    const report = advisorReport(city, view.advisor);
+    return `
+      <section class="advisor-board">
+        <div class="advisor-grid">${ADVISORS.map((a) => `<button data-advisor="${a.id}" class="${view.advisor === a.id ? "primary" : ""}">${a.name}</button>`).join("")}</div>
+        <h3>${report.title}</h3>
+        <div class="stat-grid">${report.stats.map(([label, value]) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`).join("")}</div>
+        <p>${report.effects}</p>
+        <button data-tab="city">Back to city</button>
       </section>
     `;
   }
@@ -562,7 +584,7 @@ export function createUi(root, api) {
       canvas.width = width;
       canvas.height = height;
     }
-    paintCity(canvas, city, view.camX, view.camY, view.tilePx, view.selected, view.overlay);
+    paintCity(canvas, city, view.camX, view.camY, view.tilePx, view.selected, view.overlay, view.turn);
   }
 
   function fitMap() {
@@ -598,6 +620,33 @@ export function createUi(root, api) {
       render();
       return;
     }
+    if (btn.dataset.panelToggle !== undefined) {
+      view.panelHidden = !view.panelHidden;
+      view.mapW = 0;
+      render();
+      return;
+    }
+    if (btn.dataset.rotate) {
+      view.turn = (view.turn + Number(btn.dataset.rotate) + 4) % 4;
+      render();
+      return;
+    }
+    if (btn.dataset.north !== undefined) {
+      view.turn = 0;
+      render();
+      return;
+    }
+    if (btn.dataset.undo !== undefined) {
+      view.message = "Nothing to undo.";
+      render();
+      return;
+    }
+    if (btn.dataset.messages !== undefined) {
+      view.tab = "city";
+      view.message = (state.log || []).slice(-1)[0]?.text || "No new messages.";
+      render();
+      return;
+    }
     if (btn.dataset.overlayCycle !== undefined) {
       const order = ["none", "water", "food", "crime", "fire", "religion"];
       view.overlay = order[(order.indexOf(view.overlay) + 1) % order.length];
@@ -623,7 +672,7 @@ export function createUi(root, api) {
     if (btn.dataset.act === "new") {
       api.newGame(view.setupIds, view.setupPicks, { sandbox: view.sandbox });
       view.screen = "play";
-      view.tab = "build";
+      view.tab = "city";
       view.buildType = "clear";
       view.empireTarget = api.state.empire?.[0]?.id || "";
       view.message = `${roster()[0].name} begins in ${api.state.cities[roster()[0].id].name}. Clear bush first.`;

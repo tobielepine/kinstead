@@ -23,9 +23,18 @@ function fbm(x, y) {
   return noise(x, y) * 0.55 + noise(x * 2.1, y * 2.1) * 0.28 + noise(x * 4.3, y * 4.3) * 0.17;
 }
 
-function isoPoint(x, y, camX, camY, tilePx, originX, originY) {
-  const dx = x - camX;
-  const dy = y - camY;
+function rotateTile(x, y, turn = 0) {
+  const t = ((turn % 4) + 4) % 4;
+  if (t === 1) return { x: y, y: COLS - 1 - x };
+  if (t === 2) return { x: COLS - 1 - x, y: ROWS - 1 - y };
+  if (t === 3) return { x: ROWS - 1 - y, y: x };
+  return { x, y };
+}
+
+function isoPoint(x, y, camX, camY, tilePx, originX, originY, turn = 0) {
+  const spun = rotateTile(x, y, turn);
+  const dx = spun.x - camX;
+  const dy = spun.y - camY;
   return {
     x: originX + (dx - dy) * tilePx,
     y: originY + (dx + dy) * (tilePx / 2)
@@ -135,7 +144,15 @@ function terrainRgb(city, fx, fy) {
   return rgb;
 }
 
-function paintTerrain(ctx, city, camX, camY, tilePx, originX, originY) {
+function unrotateTile(x, y, turn = 0) {
+  const t = ((turn % 4) + 4) % 4;
+  if (t === 1) return { x: COLS - 1 - y, y: x };
+  if (t === 2) return { x: COLS - 1 - x, y: ROWS - 1 - y };
+  if (t === 3) return { x: y, y: ROWS - 1 - x };
+  return { x, y };
+}
+
+function paintTerrain(ctx, city, camX, camY, tilePx, originX, originY, turn = 0) {
   const width = ctx.canvas.width;
   const height = ctx.canvas.height;
   const scale = 2;
@@ -148,7 +165,9 @@ function paintTerrain(ctx, city, camX, camY, tilePx, originX, originY) {
     for (let px = 0; px < sw; px += 1) {
       const a = (px * scale - originX) / tilePx;
       const b = (py * scale - originY) / half;
-      const rgb = terrainRgb(city, camX + (a + b) / 2, camY + (b - a) / 2);
+      const spun = { x: camX + (a + b) / 2, y: camY + (b - a) / 2 };
+      const world = unrotateTile(spun.x, spun.y, turn);
+      const rgb = terrainRgb(city, world.x, world.y);
       const i = (py * sw + px) * 4;
       data[i] = clamp(rgb[0], 0, 255);
       data[i + 1] = clamp(rgb[1], 0, 255);
@@ -283,8 +302,8 @@ function drawWindows(ctx, px, py, tilePx, h) {
   ctx.fillRect(px + tilePx * 0.08, py - tilePx * h * 0.5, tilePx * 0.08, tilePx * 0.1);
 }
 
-function drawRoad(ctx, city, building, camX, camY, tilePx, originX, originY) {
-  const p = isoPoint(building.x, building.y, camX, camY, tilePx, originX, originY);
+function drawRoad(ctx, city, building, camX, camY, tilePx, originX, originY, turn = 0) {
+  const p = isoPoint(building.x, building.y, camX, camY, tilePx, originX, originY, turn);
   const links = [
     [1, 0],
     [0, 1],
@@ -301,7 +320,7 @@ function drawRoad(ctx, city, building, camX, camY, tilePx, originX, originY) {
   for (const [dx, dy] of links) {
     const other = city.buildings.find((b) => b.x === building.x + dx && b.y === building.y + dy && (b.type === "road" || b.type === "plaza"));
     if (!other) continue;
-    path.push(isoPoint(other.x, other.y, camX, camY, tilePx, originX, originY));
+    path.push(isoPoint(other.x, other.y, camX, camY, tilePx, originX, originY, turn));
   }
   const drawStroke = (color, width) => {
     ctx.strokeStyle = color;
@@ -430,13 +449,14 @@ function drawBuilding(ctx, building, px, py, tilePx) {
   drawRoof(ctx, px, py, tilePx, 0.32, 0.24, 0.26, building.type === "forum" ? "#8a6a32" : "#6d5a3a");
 }
 
-export function paintCity(canvas, city, camX, camY, tilePx, selected, overlay = "none") {
+export function paintCity(canvas, city, camX, camY, tilePx, selected, overlay = "none", turn = 0) {
   const ctx = canvas.getContext("2d");
   const width = canvas.width;
   const height = canvas.height;
   const originX = width / 2;
   const originY = tilePx * 0.8;
-  paintTerrain(ctx, city, camX, camY, tilePx, originX, originY);
+  paintTerrain(ctx, city, camX, camY, tilePx, originX, originY, turn);
+  canvas.dataset.turn = String(turn);
 
   const span = Math.ceil(Math.max(width, height) / tilePx) + 10;
   const cells = [];
@@ -450,7 +470,7 @@ export function paintCity(canvas, city, camX, camY, tilePx, selected, overlay = 
   cells.sort((a, b) => a.x + a.y - (b.x + b.y) || a.x - b.x);
 
   for (const cell of cells) {
-    const p = isoPoint(cell.x, cell.y, camX, camY, tilePx, originX, originY);
+    const p = isoPoint(cell.x, cell.y, camX, camY, tilePx, originX, originY, turn);
     if (p.x < -tilePx * 2 || p.y < -tilePx * 2 || p.x > width + tilePx * 2 || p.y > height + tilePx * 2) continue;
     if (cell.tile.terrain === "hill" && hash(cell.x, cell.y) > 0.35) drawRock(ctx, p.x, p.y, tilePx, hash(cell.x + 3, cell.y));
     if (cell.tile.bush && cell.tile.terrain !== "water") {
@@ -476,17 +496,17 @@ export function paintCity(canvas, city, camX, camY, tilePx, selected, overlay = 
   }
 
   const roads = city.buildings.filter((b) => b.type === "road" || b.type === "plaza").sort((a, b) => a.x + a.y - (b.x + b.y));
-  for (const road of roads) drawRoad(ctx, city, road, camX, camY, tilePx, originX, originY);
+  for (const road of roads) drawRoad(ctx, city, road, camX, camY, tilePx, originX, originY, turn);
 
   const buildings = city.buildings.filter((b) => b.type !== "road" && b.type !== "plaza").sort((a, b) => a.x + a.y - (b.x + b.y));
   for (const building of buildings) {
-    const p = isoPoint(building.x, building.y, camX, camY, tilePx, originX, originY);
+    const p = isoPoint(building.x, building.y, camX, camY, tilePx, originX, originY, turn);
     drawBuilding(ctx, building, p.x, p.y, tilePx);
   }
 
   if (overlay && overlay !== "none") {
     for (const house of city.buildings.filter((b) => b.type === "housing")) {
-      const p = isoPoint(house.x, house.y, camX, camY, tilePx, originX, originY);
+      const p = isoPoint(house.x, house.y, camX, camY, tilePx, originX, originY, turn);
       let ok = true;
       if (overlay === "water") ok = (house.services?.water || 0) > 0;
       if (overlay === "food") ok = (house.services?.food || 0) > 0;
@@ -501,7 +521,7 @@ export function paintCity(canvas, city, camX, camY, tilePx, selected, overlay = 
   }
 
   for (const person of city.speakers || []) {
-    const p = isoPoint(person.x, person.y, camX, camY, tilePx, originX, originY);
+    const p = isoPoint(person.x, person.y, camX, camY, tilePx, originX, originY, turn);
     ctx.fillStyle = "#f4ead7";
     ctx.beginPath();
     ctx.arc(p.x + tilePx * 0.18, p.y - tilePx * 0.22, Math.max(3, tilePx * 0.08), 0, Math.PI * 2);
@@ -511,7 +531,7 @@ export function paintCity(canvas, city, camX, camY, tilePx, selected, overlay = 
   }
 
   if (selected) {
-    const p = isoPoint(selected.x, selected.y, camX, camY, tilePx, originX, originY);
+    const p = isoPoint(selected.x, selected.y, camX, camY, tilePx, originX, originY, turn);
     ctx.beginPath();
     ctx.moveTo(p.x, p.y - tilePx / 2);
     ctx.lineTo(p.x + tilePx, p.y);
@@ -535,9 +555,9 @@ export function tileFromCanvas(canvas, event, camX, camY, tilePx) {
   const sy = (event.clientY - rect.top) * scaleY - Number(canvas.dataset.originY || 0);
   const a = sx / tilePx;
   const b = sy / (tilePx / 2);
-  const x = camX + Math.round((a + b) / 2);
-  const y = camY + Math.round((b - a) / 2);
-  return { x, y };
+  const spun = { x: camX + (a + b) / 2, y: camY + (b - a) / 2 };
+  const world = unrotateTile(spun.x, spun.y, Number(canvas.dataset.turn || 0));
+  return { x: Math.round(world.x), y: Math.round(world.y) };
 }
 
 export function riverHint(y) {
