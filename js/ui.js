@@ -1,5 +1,6 @@
 import { BUILDINGS, COLS, DEFAULT_PLAYER_IDS, FINISHED_GOODS, GODS, HOUSE_LEVELS, LABOR_CATS, MAX_PLAYERS, MIN_PLAYERS, PLAYERS, RAW_GOODS, ROWS, TAX_RATES, TECHS, TRADE_GOODS, WAGE_RATES, WORLD_COLS, WORLD_ROWS, WORLD_TILES, rosterFromIds } from "./data.js";
 import { cityGroundSvg, tileArt, worldGroundSvg } from "./art.js";
+import { paintCity, tileFromCanvas } from "./viewmap.js";
 import { worldTerrainAt } from "./world.js";
 import { ADVISORS, advisorReport, graphSvg } from "./advisors.js";
 import {
@@ -78,13 +79,13 @@ export function createUi(root, api) {
     godPick: "ceres",
     advisor: "overview",
     setupIds: [...DEFAULT_PLAYER_IDS],
-    camX: 28,
-    camY: 18,
+    camX: 30,
+    camY: 14,
     worldCamX: 10,
     worldCamY: 16,
     worldTarget: "mom",
     buildGroup: null,
-    tilePx: 36,
+    tilePx: 42,
     mapW: 0,
     mapH: 0,
     drag: null
@@ -240,33 +241,12 @@ export function createUi(root, api) {
 
     root.innerHTML = `
       <main class="screen play">
-        <div class="play-top">
-          <div class="who" style="background:${player.color}">
-            <span>${player.name}<br><small>${city.name}</small></span>
-            <span>Season ${state.season}<br><small>${state.actionsLeft} actions</small></span>
-          </div>
-          <div class="stats">
-            <div class="stat"><b>${r.wheat}</b><span>Wheat</span></div>
-            <div class="stat"><b>${r.olives}</b><span>Olives</span></div>
-            <div class="stat"><b>${r.clay}</b><span>Clay</span></div>
-            <div class="stat"><b>${r.timber}</b><span>Timber</span></div>
-            <div class="stat"><b>${r.pottery}</b><span>Pottery</span></div>
-            <div class="stat"><b>${r.furniture}</b><span>Furniture</span></div>
-            <div class="stat"><b>${r.coins}</b><span>Coins</span></div>
-            <div class="stat"><b>${city.population}/${city.housing}</b><span>People</span></div>
-          </div>
-          <div class="ratings">
-            <span>Mood ${snap.ratings.sentiment}</span>
-            <span>Health ${city.health}</span>
-            <span>Clean ${snap.ratings.sanitation}</span>
-            <span>Fun ${snap.ratings.entertainment}</span>
-            <span>Crime ${snap.ratings.crime}</span>
-            <span>Gods ${snap.ratings.gods}</span>
-            <span>Jobs ${snap.ratings.jobs}</span>
-            <span>Houses ${snap.ratings.avgLevel}</span>
-            <span>Luxury ${snap.ratings.luxury}</span>
-            <span>Poverty ${snap.ratings.poverty}</span>
-          </div>
+        <div class="top-bar">
+          <span>${player.name}</span>
+          <span>Treasury <b>${r.coins}</b></span>
+          <span>People <b>${city.population}/${city.housing}</b></span>
+          <span>Season <b>${state.season}</b></span>
+          <span>Actions <b>${state.actionsLeft}</b></span>
         </div>
         ${city.lastChallengeResult ? `<div class="banner ${city.lastChallengeResult.outcome}">${city.lastChallengeResult.text}</div>` : ""}
         ${city.challenge ? `<div class="banner challenge"><b>${city.challenge.title}.</b> ${city.challenge.text}</div>` : ""}
@@ -280,17 +260,45 @@ export function createUi(root, api) {
               <span>Drag to pan</span>
             </div>
             <div class="map-stage">
-              ${ground}
-              <div class="map" style="grid-template-columns: repeat(${visCols}, ${view.tilePx}px)">${tiles.join("")}</div>
+              ${worldView ? `${ground}<div class="map" style="grid-template-columns: repeat(${visCols}, ${view.tilePx}px)">${tiles.join("")}</div>` : `<canvas id="city-canvas" width="${Math.max(320, view.mapW || 640)}" height="${Math.max(240, view.mapH || 360)}"></canvas>`}
             </div>
           </div>
-          <div class="sheet">${panelHtml(state, snap)}</div>
+          <aside class="side-dock">
+            <div class="store-list">
+              <span>Wheat <b>${r.wheat}</b></span>
+              <span>Olives <b>${r.olives}</b></span>
+              <span>Clay <b>${r.clay}</b></span>
+              <span>Timber <b>${r.timber}</b></span>
+              <span>Pottery <b>${r.pottery}</b></span>
+              <span>Furniture <b>${r.furniture}</b></span>
+            </div>
+            <h2>Build</h2>
+            <div class="option-grid">
+              ${BUILD_GROUPS.map((g) => `<button data-group="${g.id}" class="${view.tab === "build" && view.buildGroup === g.id ? "primary" : ""}">${g.name}</button>`).join("")}
+            </div>
+            <h2>Advisors</h2>
+            <div class="option-grid">
+              ${ADVISORS.map((a) => `<button data-advisor="${a.id}" class="${view.tab === "advise" && view.advisor === a.id ? "primary" : ""}">${a.name}</button>`).join("")}
+            </div>
+            <h2>Overlays</h2>
+            <div class="overlay-list">
+              <span>Mood <b>${snap.ratings.sentiment}</b></span>
+              <span>Health <b>${city.health}</b></span>
+              <span>Gods <b>${snap.ratings.gods}</b></span>
+              <span>Jobs <b>${snap.ratings.jobs}</b></span>
+            </div>
+            <h2>City options</h2>
+            <div class="option-grid">
+              <button data-tab="city" class="${view.tab === "city" ? "primary" : ""}">City</button>
+              <button data-tab="world" class="${view.tab === "world" ? "primary" : ""}">World</button>
+              <button data-tab="family" class="${view.tab === "family" ? "primary" : ""}">Family</button>
+              <button data-tab="tools" class="${view.tab === "tools" ? "primary" : ""}">Tools</button>
+            </div>
+            <div class="sheet">${panelHtml(state, snap)}</div>
+            ${view.tab === "build" ? constructDock(state) : ""}
+            <button class="primary" data-act="end">End turn and pass device</button>
+          </aside>
         </div>
-        ${view.tab === "build" ? constructDock(state) : ""}
-        <button class="primary" data-act="end">End turn and pass device</button>
-        <nav class="tabs">
-          ${TABS.map((t) => `<button data-tab="${t.id}" class="${view.tab === t.id ? "active" : ""}">${t.label}</button>`).join("")}
-        </nav>
       </main>
       ${state.pendingTrivia ? triviaHtml(state.pendingTrivia) : ""}
       ${view.passDevice ? passHtml() : ""}
@@ -517,6 +525,21 @@ export function createUi(root, api) {
     else if (view.screen === "help") renderHelp();
     else renderPlay();
     fitMap();
+    paintVisibleCity();
+  }
+
+  function paintVisibleCity() {
+    if (view.screen !== "play" || view.tab === "world") return;
+    const canvas = root.querySelector("#city-canvas");
+    const city = api.state?.cities?.[api.state.rosterIds[api.state.turnIndex]];
+    if (!canvas || !city) return;
+    const width = Math.max(320, canvas.clientWidth || view.mapW || 640);
+    const height = Math.max(240, canvas.clientHeight || view.mapH || 360);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    paintCity(canvas, city, view.camX, view.camY, view.tilePx, view.selected);
   }
 
   function fitMap() {
@@ -525,8 +548,7 @@ export function createUi(root, api) {
     const stage = wrap?.querySelector(".map-stage");
     if (!wrap || !stage) return;
     const width = Math.floor(wrap.clientWidth - 8);
-    const controls = wrap.querySelector(".map-controls");
-    const height = Math.floor(wrap.clientHeight - (controls ? controls.offsetHeight : 0) - 8);
+    const height = Math.floor(wrap.clientHeight - 8);
     if (width < 200 || height < 200) return;
     if (Math.abs(width - view.mapW) < 2 && Math.abs(height - view.mapH) < 2) return;
     view.mapW = width;
@@ -634,6 +656,12 @@ export function createUi(root, api) {
     if (btn.dataset.wage) return act(setWageRate(state, btn.dataset.wage));
     if (btn.dataset.labor) return act(bumpLabor(state, btn.dataset.labor, Number(btn.dataset.dir)));
     if (btn.dataset.advisor) {
+      view.advisor = btn.dataset.advisor;
+      view.tab = "advise";
+      render();
+      return;
+    }
+    if (btn.dataset.advisorWas) {
       view.advisor = btn.dataset.advisor;
       render();
       return;
@@ -767,8 +795,13 @@ export function createUi(root, api) {
     }
     render();
   });
-  root.addEventListener("pointerup", () => {
+  root.addEventListener("pointerup", (event) => {
+    const canvas = event.target.closest?.("#city-canvas") || (view.drag && !view.drag.moved ? root.querySelector("#city-canvas") : null);
+    const wasDrag = view.drag?.moved;
     view.drag = null;
+    if (!canvas || wasDrag || view.tab === "world") return;
+    const tile = tileFromCanvas(canvas, event, view.camX, view.camY, view.tilePx);
+    onTile(tile.x, tile.y);
   });
   root.addEventListener(
     "wheel",

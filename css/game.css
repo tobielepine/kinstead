@@ -58,95 +58,128 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
   position: relative;
   height: 100dvh;
   min-height: 100dvh;
-  padding: max(6px, env(safe-area-inset-top)) 4px calc(64px + env(safe-area-inset-bottom));
-  gap: 6px;
+  padding: 0;
+  gap: 0;
   overflow: hidden;
+  display: grid;
+  grid-template-rows: auto 1fr;
 }
-.screen.play .play-top {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  top: 6px;
-  z-index: 4;
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 4px 12px;
+  background: #2c241c;
+  color: #fff8ec;
+  font-weight: 700;
+}
+.top-bar b { color: #f0d48a; }
+.store-list, .overlay-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 4px;
-  pointer-events: none;
+  font-size: 0.78rem;
 }
-.screen.play .banner { display: none; }
-.screen.play .play-layout {
-  position: absolute;
-  inset: 0;
+.option-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
 }
-.screen.play > .primary {
-  position: absolute;
-  left: 6px;
-  bottom: 52px;
-  z-index: 5;
-  width: auto;
+.option-grid button {
   min-height: 40px;
+  padding: 6px 4px;
+  font-size: 0.75rem;
+}
+.side-dock h2 {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+}
+.screen.play .who {
+  border-radius: 8px;
   padding: 6px 10px;
 }
-.screen.play .tabs {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 4px;
-  z-index: 5;
-}
+.screen.play .banner { display: none; }
 .screen.play .stats {
-  display: flex;
-  flex-wrap: nowrap;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 4px;
-  width: max-content;
-  max-width: calc(100% - 280px);
-  overflow: hidden;
+  width: 100%;
+  overflow: visible;
 }
 .screen.play .stat {
-  padding: 2px 6px;
-  border-radius: 999px;
   min-width: 0;
+  padding: 4px 2px;
+  border-radius: 8px;
+  background: #fff8ec;
 }
-.screen.play .stat b { display: inline; font-size: 0.85rem; margin-right: 4px; }
-.screen.play .stat span { font-size: 0.7rem; }
+.screen.play .stat b {
+  display: block;
+  font-size: 0.95rem;
+  line-height: 1.1;
+}
+.screen.play .stat span {
+  display: block;
+  font-size: 0.68rem;
+  line-height: 1.1;
+  white-space: nowrap;
+}
 .screen.play .ratings { display: none; }
 .screen.play .play-layout {
-  flex: 1;
   min-height: 0;
-  position: relative;
-  display: block;
+  display: grid;
+  grid-template-columns: 1fr minmax(168px, 220px);
+  gap: 0;
 }
 .screen.play .map-wrap {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  inset: auto;
   width: 100%;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: 0;
   overflow: hidden;
 }
-.screen.play .map-stage,
-.screen.play .map {
-  max-width: 100%;
+.screen.play .map-controls {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  margin: 0;
+}
+.screen.play .side-dock {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  background: #efe2cc;
+  border-left: 2px solid #d7c4a6;
+  overflow: auto;
 }
 .screen.play .sheet {
-  position: absolute;
-  right: 6px;
-  bottom: 56px;
-  top: auto;
-  width: min(220px, 24vw);
-  max-height: 34vh;
-  overflow: auto;
-  z-index: 3;
-  opacity: 0.94;
+  position: static;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  opacity: 1;
+  box-shadow: none;
 }
 .screen.play .construct-dock {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 58px;
-  z-index: 4;
-  max-height: 34vh;
-  overflow: auto;
+  position: static;
+  max-height: none;
+  margin: 0;
 }
+.screen.play .tabs {
+  position: static;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: auto;
+}
+.screen.play .tabs button { min-height: 44px; font-size: 0.78rem; }
 .rotate-hint { display: none; }
 @media (orientation: portrait) {
   .screen.play .rotate-hint {
@@ -236,7 +269,14 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
 .map-controls button { min-height: 40px; padding: 6px 10px; font-size: 0.85rem; }
 .map-stage {
   position: relative;
-  width: max-content;
+  width: 100%;
+  height: 100%;
+}
+#city-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
 }
 .map-ground {
   position: absolute;
@@ -440,9 +480,8 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
 @media (min-width: 800px) {
   .stats { grid-template-columns: repeat(8, 1fr); }
   .screen { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
-  .screen.play { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
   .tabs { position: static; }
-  .construct-cats { grid-template-columns: repeat(8, 1fr); }
-  .screen.play .sheet { width: min(240px, 22vw); }
+  .construct-cats { grid-template-columns: repeat(2, 1fr); }
+  .screen.play .play-layout { grid-template-columns: 1fr minmax(200px, 260px); }
   .hero h1 { font-size: 2.4rem; }
 }
