@@ -6,17 +6,18 @@ function dirt() {
   return "";
 }
 
-function bushArt() {
-  return svg(`
-    ${dirt("#5f8a3c")}
-    <path d="M6 50c4-18 10-28 16-22 3-12 14-14 18-4 8-8 18-2 18 10 6 2 8 12 2 16H8c-4-2-4-8-2-10z" fill="#2d5a22"/>
-    <path d="M10 48c6-14 12-20 18-14 4-10 12-10 16-2 6-6 14 0 14 10H12z" fill="#3f7a2c"/>
-    <path d="M18 46c2-8 6-12 10-8M34 42c2-8 6-10 10-6" stroke="#1f4318" stroke-width="2" fill="none"/>
-    <circle cx="22" cy="34" r="2.4" fill="#c43b32"/>
-    <circle cx="40" cy="30" r="2.2" fill="#e0b13a"/>
-    <circle cx="48" cy="40" r="2" fill="#c43b32"/>
-    <path d="M14 54h8M42 54h10" stroke="#3d6b28" stroke-width="2"/>
-  `);
+function bushArt(tile = {}) {
+  const n = ((tile.x || 0) * 17 + (tile.y || 0) * 31) % 5;
+  const shift = ((tile.x || 0) * 13 + (tile.y || 0) * 7) % 9;
+  const clumps = [
+    `<ellipse cx="${18 + shift}" cy="40" rx="16" ry="12" fill="#2f6424"/><ellipse cx="${34 + (shift % 4)}" cy="34" rx="14" ry="11" fill="#3d7a2c"/>`,
+    `<ellipse cx="22" cy="${36 + (shift % 5)}" rx="12" ry="14" fill="#27581f"/><ellipse cx="42" cy="42" rx="15" ry="10" fill="#468536"/>`,
+    `<ellipse cx="30" cy="38" rx="20" ry="13" fill="#356e28"/><circle cx="${16 + shift}" cy="30" r="7" fill="#2a5c22"/>`,
+    `<ellipse cx="16" cy="44" rx="11" ry="9" fill="#3f7a2c"/><ellipse cx="40" cy="32" rx="13" ry="12" fill="#2d5a22"/><ellipse cx="50" cy="46" rx="8" ry="7" fill="#4a8a38"/>`,
+    `<path d="M4 52c8-20 18-24 26-12 6-14 20-12 24 2 8 2 8 12 0 14H8z" fill="#2d5a22"/><ellipse cx="28" cy="36" rx="10" ry="8" fill="#458434"/>`
+  ];
+  const berry = n % 2 === 0 ? `<circle cx="${20 + shift}" cy="32" r="2" fill="#c43b32"/>` : `<circle cx="${38 - (shift % 5)}" cy="28" r="1.8" fill="#e0b13a"/>`;
+  return svg(`${clumps[n]}${berry}<path d="M${10 + n} 54h10" stroke="#3d6b28" stroke-width="2"/>`);
 }
 
 function emptyArt() {
@@ -628,7 +629,7 @@ export function cityGroundSvg(city, camX, camY, visCols, visRows, tilePx) {
       if (tile.terrain === "water") fill = tile.waterKind === "sea" ? GROUND.sea : GROUND.river;
       else if (tile.terrain === "hill") fill = GROUND.hill;
       else if (tile.plaza) fill = GROUND.plaza;
-      else if (tile.bush) fill = GROUND.bush;
+      else if (tile.bush) fill = ["#5a8438", "#628c3e", "#547c34", "#6a9444"][(tile.x * 3 + tile.y * 5) % 4];
       else if (tile.empty) fill = GROUND.empty;
       else if (tile.terrain === "fertile") fill = GROUND.fertile;
       else fill = GROUND.cleared;
@@ -663,7 +664,7 @@ export function tileArt(tile, building) {
   if (tile.terrain === "water") return tile.waterKind === "sea" ? waterArt() : riverArt();
   if (tile.terrain === "hill") return hillArt();
   if (tile.plaza) return plazaArt();
-  if (tile.bush) return bushArt();
+  if (tile.bush) return bushArt(tile);
   if (tile.empty) return emptyArt();
   if (tile.terrain === "fertile") return fertileArt();
   return clearedArt();

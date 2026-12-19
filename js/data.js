@@ -798,9 +798,9 @@ export const EMPIRE_CITIES = [
     setting: "sea",
     blurb: "Harbor city. Buys pottery and furniture, sells wheat and olives.",
     coins: 90,
-    stock: { wheat: 24, olives: 14, clay: 6, timber: 8, iron: 3, pottery: 4, furniture: 2, oil: 2, weapons: 1 },
-    buyPrice: { pottery: 2, furniture: 4, oil: 4, weapons: 5, wheat: 1, olives: 2 },
-    sellPrice: { wheat: 1, olives: 2, clay: 1, timber: 2, iron: 3, pottery: 3, furniture: 5, oil: 5 }
+    stock: { wheat: 24, olives: 14, grapes: 6, clay: 6, timber: 8, iron: 3, pottery: 4, furniture: 2, oil: 2, wine: 2, art: 1, ironware: 1, weapons: 1 },
+    buyPrice: { wheat: 1, olives: 2, grapes: 2, clay: 1, timber: 2, iron: 3, pottery: 2, furniture: 4, oil: 4, wine: 4, art: 5, ironware: 4, weapons: 5 },
+    sellPrice: { wheat: 1, olives: 2, grapes: 2, clay: 1, timber: 2, iron: 3, pottery: 3, furniture: 5, oil: 5, wine: 5, art: 6, ironware: 5, weapons: 6 }
   },
   {
     id: "capua",
@@ -808,9 +808,9 @@ export const EMPIRE_CITIES = [
     setting: "river",
     blurb: "Farm and workshop city. Buys oil and weapons, sells clay and timber.",
     coins: 80,
-    stock: { wheat: 16, olives: 10, clay: 14, timber: 14, iron: 4, pottery: 6, furniture: 3, oil: 1, weapons: 1 },
-    buyPrice: { oil: 4, weapons: 5, furniture: 3, pottery: 2, wheat: 1 },
-    sellPrice: { wheat: 1, olives: 2, clay: 1, timber: 2, iron: 3, pottery: 3, furniture: 5, oil: 5 }
+    stock: { wheat: 16, olives: 10, grapes: 8, clay: 14, timber: 14, iron: 4, pottery: 6, furniture: 3, oil: 1, wine: 3, art: 1, ironware: 2, weapons: 1 },
+    buyPrice: { wheat: 1, olives: 2, grapes: 2, clay: 1, timber: 2, iron: 3, pottery: 2, furniture: 3, oil: 4, wine: 4, art: 5, ironware: 4, weapons: 5 },
+    sellPrice: { wheat: 1, olives: 2, grapes: 2, clay: 1, timber: 2, iron: 3, pottery: 3, furniture: 5, oil: 5, wine: 5, art: 6, ironware: 5, weapons: 6 }
   },
   {
     id: "lugdunum",
@@ -818,11 +818,15 @@ export const EMPIRE_CITIES = [
     setting: "inland",
     blurb: "Inland city. Camel traders carry its iron and timber.",
     coins: 85,
-    stock: { wheat: 12, olives: 6, clay: 8, timber: 18, iron: 10, pottery: 3, furniture: 2, oil: 1, weapons: 2 },
-    buyPrice: { pottery: 3, furniture: 4, oil: 5, weapons: 4, wheat: 1 },
-    sellPrice: { wheat: 2, olives: 2, clay: 1, timber: 1, iron: 2, pottery: 3, furniture: 5, oil: 5 }
+    stock: { wheat: 12, olives: 6, grapes: 4, clay: 8, timber: 18, iron: 10, pottery: 3, furniture: 2, oil: 1, wine: 1, art: 2, ironware: 3, weapons: 2 },
+    buyPrice: { wheat: 1, olives: 2, grapes: 2, clay: 1, timber: 1, iron: 2, pottery: 3, furniture: 4, oil: 5, wine: 5, art: 4, ironware: 3, weapons: 4 },
+    sellPrice: { wheat: 2, olives: 2, grapes: 3, clay: 1, timber: 1, iron: 2, pottery: 3, furniture: 5, oil: 5, wine: 6, art: 6, ironware: 4, weapons: 5 }
   }
 ];
+
+export const RAW_GOODS = ["wheat", "olives", "grapes", "clay", "timber", "iron"];
+export const FINISHED_GOODS = ["pottery", "furniture", "oil", "wine", "art", "ironware", "weapons"];
+export const TRADE_GOODS = [...RAW_GOODS, ...FINISHED_GOODS];
 
 export const RESOURCE_KEYS = [
   "wheat",

@@ -1,4 +1,4 @@
-import { BUILDINGS, COLS, DEFAULT_PLAYER_IDS, GODS, HOUSE_LEVELS, LABOR_CATS, MAX_PLAYERS, MIN_PLAYERS, PLAYERS, ROWS, TAX_RATES, TECHS, WAGE_RATES, WORLD_COLS, WORLD_ROWS, WORLD_TILES, rosterFromIds } from "./data.js";
+import { BUILDINGS, COLS, DEFAULT_PLAYER_IDS, FINISHED_GOODS, GODS, HOUSE_LEVELS, LABOR_CATS, MAX_PLAYERS, MIN_PLAYERS, PLAYERS, RAW_GOODS, ROWS, TAX_RATES, TECHS, TRADE_GOODS, WAGE_RATES, WORLD_COLS, WORLD_ROWS, WORLD_TILES, rosterFromIds } from "./data.js";
 import { cityGroundSvg, tileArt, worldGroundSvg } from "./art.js";
 import { worldTerrainAt } from "./world.js";
 import { ADVISORS, advisorReport, graphSvg } from "./advisors.js";
@@ -18,6 +18,7 @@ import {
   evolveHouseNow,
   familyTrade,
   fightCity,
+  raidCity,
   marchToward,
   forecast,
   holdFestival,
@@ -69,6 +70,8 @@ export function createUi(root, api) {
     buildType: "clear",
     movingFrom: null,
     familyTarget: "sister",
+    giveGood: "clay",
+    takeGood: "pottery",
     empireTarget: "ostia",
     message: "",
     passDevice: false,
@@ -82,6 +85,8 @@ export function createUi(root, api) {
     worldTarget: "mom",
     buildGroup: null,
     tilePx: 36,
+    mapW: 0,
+    mapH: 0,
     drag: null
   };
 
@@ -181,11 +186,10 @@ export function createUi(root, api) {
     const others = roster().filter((p) => p.id !== player.id);
     if (!others.some((p) => p.id === view.familyTarget)) view.familyTarget = others[0].id;
     const r = city.resources;
-    const wide = window.innerWidth >= 800;
-    const mapPx = Math.max(280, Math.min(window.innerWidth - 28, wide ? 620 : window.innerWidth - 28));
-    const mapPy = wide ? 480 : 300;
-    const visCols = Math.max(6, Math.floor(mapPx / view.tilePx));
-    const visRows = Math.max(6, Math.floor(mapPy / view.tilePx));
+    const mapPx = Math.max(280, view.mapW || window.innerWidth - 8);
+    const mapPy = Math.max(280, view.mapH || window.innerHeight - 220);
+    const visCols = Math.max(6, Math.ceil(mapPx / view.tilePx));
+    const visRows = Math.max(6, Math.ceil(mapPy / view.tilePx));
     const worldView = view.tab === "world";
     const cols = worldView ? WORLD_COLS : COLS;
     const rows = worldView ? WORLD_ROWS : ROWS;
@@ -267,16 +271,13 @@ export function createUi(root, api) {
         ${city.lastChallengeResult ? `<div class="banner ${city.lastChallengeResult.outcome}">${city.lastChallengeResult.text}</div>` : ""}
         ${city.challenge ? `<div class="banner challenge"><b>${city.challenge.title}.</b> ${city.challenge.text}</div>` : ""}
         ${view.message ? `<div class="banner">${view.message}</div>` : ""}
+        <p class="rotate-hint">Turn the device sideways. Drag the map to pan.</p>
         <div class="play-layout">
           <div class="map-wrap" id="map-view">
             <div class="map-controls">
-              <button data-pan="-1,0">Left</button>
-              <button data-pan="1,0">Right</button>
-              <button data-pan="0,-1">Up</button>
-              <button data-pan="0,1">Down</button>
               <button data-zoom="-1">Zoom out</button>
               <button data-zoom="1">Zoom in</button>
-              <span>${worldView ? `${WORLD_COLS} × ${WORLD_ROWS} · ${WORLD_TILES} tiles` : `${COLS} × ${ROWS} · ${city.setting}`}</span>
+              <span>Drag to pan</span>
             </div>
             <div class="map-stage">
               ${ground}
@@ -399,10 +400,15 @@ export function createUi(root, api) {
         <div class="row">${roster().filter((p) => p.id !== snap.player.id).map((p) => `<button data-target="${p.id}" class="${view.familyTarget === p.id ? "primary" : ""}">${p.name}</button>`).join("")}</div>
         <div class="city-mini"><b>${target.name}</b><p>People ${target.population} · Mood ${target.sentiment} · Coins ${target.resources.coins}</p></div>
         <div class="stack">
-          <button data-act="trade-pottery-wheat">Trade 2 pottery for 2 wheat</button>
+          <p>Offer a raw material or finished good.</p>
+          <div class="row">${TRADE_GOODS.map((good) => `<button data-give="${good}" class="${view.giveGood === good ? "primary" : ""}">${good}</button>`).join("")}</div>
+          <p>Ask for a raw material or finished good.</p>
+          <div class="row">${TRADE_GOODS.map((good) => `<button data-take="${good}" class="${view.takeGood === good ? "primary" : ""}">${good}</button>`).join("")}</div>
+          <button data-act="family-trade">Trade 2 ${view.giveGood} for 2 ${view.takeGood}</button>
           <button data-act="aid-wheat">Send 2 wheat</button>
           <button data-act="move-people">Move 2 people there</button>
           <button data-act="march">March to ${target.name}</button>
+          <button class="warn" data-act="raid">Raid ${target.name}</button>
           <button class="warn" data-act="fight">Fight ${target.name}</button>
           <button class="warn" data-act="conquer">Conquer ${target.name}</button>
           <button data-act="break">Break tribute</button>
@@ -416,13 +422,10 @@ export function createUi(root, api) {
           if (!partner) return "";
           return `<div class="city-mini"><b>${partner.name}</b><p>${partner.blurb}</p><p>Relation ${partner.relation || 50} · Wheat ${partner.stock.wheat} · Timber ${partner.stock.timber} · Iron ${partner.stock.iron} · Clay ${partner.stock.clay} · Pottery ${partner.stock.pottery} · Coins ${partner.coins}</p></div>
           <div class="stack">
-            <button data-act="empire-sell-pottery">Sell 2 pottery to ${partner.name}</button>
-            <button data-act="empire-sell-furniture">Sell 2 furniture to ${partner.name}</button>
-            <button data-act="empire-sell-oil">Sell 2 oil to ${partner.name}</button>
-            <button data-act="empire-buy-wheat">Buy 2 wheat from ${partner.name}</button>
-            <button data-act="empire-buy-timber">Buy 2 timber from ${partner.name}</button>
-            <button data-act="empire-buy-iron">Buy 2 iron from ${partner.name}</button>
-            <button data-act="empire-buy-clay">Buy 2 clay from ${partner.name}</button>
+            <p>Raw materials</p>
+            ${RAW_GOODS.map((good) => `<button data-empire-sell="${good}">Sell 2 ${good} to ${partner.name}</button><button data-empire-buy="${good}">Buy 2 ${good} from ${partner.name}</button>`).join("")}
+            <p>Finished products</p>
+            ${FINISHED_GOODS.map((good) => `<button data-empire-sell="${good}">Sell 2 ${good} to ${partner.name}</button><button data-empire-buy="${good}">Buy 2 ${good} from ${partner.name}</button>`).join("")}
             <button data-act="empire-gift">Send a gift to ${partner.name}</button>
             <button data-act="navy-patrol">Send the navy on patrol</button>
           </div>`;
@@ -513,6 +516,22 @@ export function createUi(root, api) {
     else if (view.screen === "setup") renderSetup();
     else if (view.screen === "help") renderHelp();
     else renderPlay();
+    fitMap();
+  }
+
+  function fitMap() {
+    if (view.screen !== "play") return;
+    const wrap = root.querySelector("#map-view");
+    const stage = wrap?.querySelector(".map-stage");
+    if (!wrap || !stage) return;
+    const width = Math.floor(wrap.clientWidth - 8);
+    const controls = wrap.querySelector(".map-controls");
+    const height = Math.floor(wrap.clientHeight - (controls ? controls.offsetHeight : 0) - 8);
+    if (width < 200 || height < 200) return;
+    if (Math.abs(width - view.mapW) < 2 && Math.abs(height - view.mapH) < 2) return;
+    view.mapW = width;
+    view.mapH = height;
+    renderPlay();
   }
 
   root.addEventListener("click", (event) => {
@@ -565,21 +584,13 @@ export function createUi(root, api) {
       render();
       return;
     }
-    if (btn.dataset.pan) {
-      const [dx, dy] = btn.dataset.pan.split(",").map(Number);
-      if (view.tab === "world") {
-        view.worldCamX += dx * 4;
-        view.worldCamY += dy * 4;
-      } else {
-        view.camX += dx * 4;
-        view.camY += dy * 4;
-      }
-      render();
-      return;
-    }
     if (btn.dataset.zoom) {
       view.tilePx = Math.max(22, Math.min(64, view.tilePx + Number(btn.dataset.zoom) * 6));
       render();
+      return;
+    }
+    if (view.suppressClick) {
+      view.suppressClick = false;
       return;
     }
     if (btn.dataset.tile) {
@@ -637,6 +648,24 @@ export function createUi(root, api) {
       render();
       return;
     }
+    if (btn.dataset.give) {
+      view.giveGood = btn.dataset.give;
+      render();
+      return;
+    }
+    if (btn.dataset.take) {
+      view.takeGood = btn.dataset.take;
+      render();
+      return;
+    }
+    if (btn.dataset.empireSell) {
+      act(empireSell(state, view.empireTarget, btn.dataset.empireSell, 2));
+      return;
+    }
+    if (btn.dataset.empireBuy) {
+      act(empireBuy(state, view.empireTarget, btn.dataset.empireBuy, 2));
+      return;
+    }
     if (btn.dataset.empire) {
       view.empireTarget = btn.dataset.empire;
       render();
@@ -661,7 +690,8 @@ export function createUi(root, api) {
         return null;
       },
       "upgrade-tool": () => upgradeTool(state),
-      "trade-pottery-wheat": () => familyTrade(state, target, "pottery", "wheat"),
+      "family-trade": () => familyTrade(state, target, view.giveGood, view.takeGood),
+      raid: () => raidCity(state, target),
       "empire-sell-pottery": () => empireSell(state, view.empireTarget, "pottery", 2),
       "empire-sell-furniture": () => empireSell(state, view.empireTarget, "furniture", 2),
       "empire-buy-wheat": () => empireBuy(state, view.empireTarget, "wheat", 2),
@@ -727,6 +757,7 @@ export function createUi(root, api) {
     const dy = event.clientY - view.drag.y;
     if (Math.abs(dx) + Math.abs(dy) < 12) return;
     view.drag.moved = true;
+    view.suppressClick = true;
     if (view.drag.worldView) {
       view.worldCamX = view.drag.camX - Math.round(dx / view.tilePx);
       view.worldCamY = view.drag.camY - Math.round(dy / view.tilePx);
@@ -749,6 +780,12 @@ export function createUi(root, api) {
     },
     { passive: false }
   );
+
+  window.addEventListener("resize", () => {
+    view.mapW = 0;
+    view.mapH = 0;
+    render();
+  });
 
   render();
   return { render, view };

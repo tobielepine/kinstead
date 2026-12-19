@@ -20,7 +20,8 @@ import {
   terrainAt,
   TRIVIA,
   WAGE_RATES,
-  MARCH_STEP
+  MARCH_STEP,
+  TRADE_GOODS
 } from "./data.js";
 import { defaultSensors } from "./save.js";
 import { createMap } from "./map.js";
@@ -166,6 +167,7 @@ function createCity(player, setting = "river") {
     offeredThisTurn: false,
     tradedThisTurn: false,
     foughtThisTurn: false,
+    raidedThisTurn: false,
     partyThisTurn: false,
     festivalThisTurn: false,
     unpaidWages: false,
@@ -721,6 +723,7 @@ export function familyTrade(state, targetId, give, take) {
   const from = cityOf(next);
   const to = next.cities[targetId];
   if (!to || targetId === from.ownerId) return { ok: false, reason: "Choose another family city.", state };
+  if (!TRADE_GOODS.includes(give) || !TRADE_GOODS.includes(take)) return { ok: false, reason: "Trade raw materials or finished goods.", state };
   if (!from.buildings.some((b) => b.type === "market") || !to.buildings.some((b) => b.type === "market")) {
     return { ok: false, reason: "Both cities need a market to trade.", state };
   }
@@ -828,6 +831,35 @@ export function movePeople(state, targetId) {
   bump(next, from);
   bump(next, to);
   return { ok: true, state: next };
+}
+
+export function raidCity(state, targetId) {
+  const next = clone(state);
+  const attacker = cityOf(next);
+  const defender = next.cities[targetId];
+  const player = currentPlayerDef(next);
+  if (!defender || targetId === attacker.ownerId) return { ok: false, reason: "Choose another family city.", state };
+  if (attacker.raidedThisTurn) return { ok: false, reason: "Your city already raided this turn.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  const atk = contestStrength(next, attacker.ownerId);
+  const def = contestStrength(next, defender.ownerId);
+  attacker.raidedThisTurn = true;
+  next.actionsLeft -= 1;
+  let message;
+  if (atk >= def) {
+    const loot = ["wheat", "clay", "timber", "pottery", "furniture", "coins"].find((good) => (defender.resources[good] || 0) >= 2) || "wheat";
+    const amount = Math.min(2, defender.resources[loot] || 0);
+    defender.resources[loot] = (defender.resources[loot] || 0) - amount;
+    attacker.resources[loot] = (attacker.resources[loot] || 0) + amount;
+    message = `${player.name} raided ${defender.name} and carried off ${amount} ${loot}. Trade stays open.`;
+  } else {
+    attacker.unrest = Math.min(10, (attacker.unrest || 0) + 1);
+    message = `${defender.name} drove off the raid from ${attacker.name}. Trade stays open.`;
+  }
+  log(next, message);
+  bump(next, attacker);
+  bump(next, defender);
+  return { ok: true, state: next, message };
 }
 
 export function fightCity(state, targetId) {
@@ -1066,6 +1098,7 @@ export function endTurn(state) {
   city.offeredThisTurn = false;
   city.tradedThisTurn = false;
   city.foughtThisTurn = false;
+  city.raidedThisTurn = false;
   city.partyThisTurn = false;
   city.festivalThisTurn = false;
   city.lastChallengeResult = null;

@@ -8,6 +8,7 @@ import {
   empireBuy,
   empireSell,
   fightCity,
+  raidCity,
   marchToward,
   holdFestival,
   offerToGods,
@@ -485,6 +486,67 @@ test("sea, river, and camel cities use their own trade routes", () => {
   const inland = { ...state, turnIndex: 2, actionsLeft: 5 };
   inland.cities.grandma.resources.pottery = 4;
   assert.match(empireSell(inland, "lugdunum", "pottery", 2).reason, /camel/i);
+});
+
+test("raids do not stop family or empire trade of raw and finished goods", () => {
+  let state = createNewGame(["dad", "brother", "sister"]);
+  state.cities.dad.resources.coins = 80;
+  state.cities.dad.resources.clay = 6;
+  state.cities.brother.resources.pottery = 6;
+  state.turnIndex = 0;
+  state = clearAndPlace(state, "market", 2, 4);
+  let kid = { ...state, turnIndex: 1, actionsLeft: 5 };
+  const tile = kid.cities.brother.tiles[4 * COLS + 2];
+  if (tile.bush) kid = clearLand(kid, 2, 4).state;
+  kid.actionsLeft = 5;
+  kid = placeBuilding(kid, "market", 2, 4).state;
+
+  let dad = { ...kid, turnIndex: 0, actionsLeft: 5 };
+  const raid = raidCity(dad, "brother");
+  assert.equal(raid.ok, true, raid.reason);
+  dad = raid.state;
+  dad.actionsLeft = 5;
+  dad.cities.dad.tradedThisTurn = false;
+  const family = familyTrade(dad, "brother", "clay", "pottery");
+  assert.equal(family.ok, true, family.reason);
+  assert.equal(family.state.cities.dad.resources.clay, dad.cities.dad.resources.clay - 2);
+
+  let counter = { ...family.state, turnIndex: 1, actionsLeft: 5 };
+  const kidRaid = raidCity(counter, "dad");
+  assert.equal(kidRaid.ok, true, kidRaid.reason);
+  counter = kidRaid.state;
+  counter.actionsLeft = 5;
+  counter.cities.brother.tradedThisTurn = false;
+  counter.cities.brother.resources.timber = 6;
+  counter.cities.dad.resources.furniture = Math.max(4, counter.cities.dad.resources.furniture || 0);
+  const back = familyTrade(counter, "dad", "timber", "furniture");
+  assert.equal(back.ok, true, back.reason);
+
+  let empire = { ...back.state, turnIndex: 0, actionsLeft: 5 };
+  const shore = empire.cities.dad.tiles.find((spot) => {
+    if (spot.terrain === "water" || spot.terrain === "hill" || spot.plaza) return false;
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => empire.cities.dad.tiles[(spot.y + dy) * COLS + (spot.x + dx)]?.terrain === "water");
+  });
+  assert.ok(shore, "dad needs a river shore");
+  if (shore.bush) {
+    empire.actionsLeft = 5;
+    empire = clearLand(empire, shore.x, shore.y).state;
+  }
+  empire.actionsLeft = 5;
+  empire.cities.dad.resources.coins = 80;
+  empire.cities.dad.resources.timber = 10;
+  const wharf = placeBuilding(empire, "wharf", shore.x, shore.y);
+  assert.equal(wharf.ok, true, wharf.reason);
+  empire = wharf.state;
+  empire.cities.dad.tradedThisTurn = false;
+  empire.cities.dad.resources.wine = 4;
+  const sold = empireSell(empire, "ostia", "wine", 2);
+  assert.equal(sold.ok, true, sold.reason);
+  const ready = sold.state;
+  ready.actionsLeft = 5;
+  ready.cities.dad.tradedThisTurn = false;
+  const bought = empireBuy(ready, "capua", "clay", 2);
+  assert.equal(bought.ok, true, bought.reason);
 });
 
 test("festival needs a civic building and coins", () => {

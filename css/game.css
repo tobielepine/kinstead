@@ -54,6 +54,99 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
   flex-direction: column;
   gap: 14px;
 }
+.screen.play {
+  position: relative;
+  height: 100dvh;
+  min-height: 100dvh;
+  padding: max(6px, env(safe-area-inset-top)) 4px calc(64px + env(safe-area-inset-bottom));
+  gap: 6px;
+  overflow: hidden;
+}
+.screen.play .play-top {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 6px;
+  z-index: 4;
+  gap: 4px;
+  pointer-events: none;
+}
+.screen.play .banner { display: none; }
+.screen.play .play-layout {
+  position: absolute;
+  inset: 0;
+}
+.screen.play > .primary {
+  position: absolute;
+  left: 6px;
+  bottom: 52px;
+  z-index: 5;
+  width: auto;
+  min-height: 40px;
+  padding: 6px 10px;
+}
+.screen.play .tabs {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 4px;
+  z-index: 5;
+}
+.screen.play .stats { grid-template-columns: repeat(8, 1fr); }
+.screen.play .stat { padding: 4px; }
+.screen.play .stat b { font-size: 0.95rem; }
+.screen.play .ratings { display: none; }
+.screen.play .play-layout {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: block;
+}
+.screen.play .map-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.screen.play .map-stage,
+.screen.play .map {
+  max-width: 100%;
+}
+.screen.play .sheet {
+  position: absolute;
+  right: 6px;
+  top: 78px;
+  width: min(260px, 30vw);
+  max-height: calc(100% - 140px);
+  overflow: auto;
+  z-index: 3;
+}
+.screen.play .construct-dock {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 58px;
+  z-index: 4;
+  max-height: 34vh;
+  overflow: auto;
+}
+.rotate-hint { display: none; }
+@media (orientation: portrait) {
+  .screen.play .rotate-hint {
+    display: block;
+    position: absolute;
+    left: 8px;
+    bottom: 64px;
+    z-index: 5;
+    background: #fff8ec;
+    border: 2px solid var(--line);
+    border-radius: 12px;
+    padding: 8px 10px;
+  }
+}
 
 .hero, .card, .banner, .sheet {
   background: var(--panel);
@@ -331,17 +424,11 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
 }
 
 @media (min-width: 800px) {
-  .play-layout {
-    display: grid;
-    grid-template-columns: 1.1fr 0.9fr;
-    gap: 14px;
-    align-items: start;
-  }
   .stats { grid-template-columns: repeat(8, 1fr); }
   .screen { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .screen.play { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
   .tabs { position: static; }
   .construct-cats { grid-template-columns: repeat(8, 1fr); }
-  .map-wrap { margin-bottom: 8px; }
-  .map-wrap { min-height: 520px; }
+  .screen.play .sheet { width: min(300px, 28vw); }
   .hero h1 { font-size: 2.4rem; }
 }
