@@ -79,7 +79,7 @@ export function createUi(root, api) {
     godPick: "ceres",
     advisor: "overview",
     setupIds: [...DEFAULT_PLAYER_IDS],
-    camX: 30,
+    camX: 32,
     camY: 14,
     worldCamX: 10,
     worldCamY: 16,
