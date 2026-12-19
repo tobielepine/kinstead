@@ -17,11 +17,14 @@ import {
   SITES,
   TAX_RATES,
   TECHS,
-  TERRAIN_MAP,
+  terrainAt,
   TRIVIA,
-  WAGE_RATES
+  WAGE_RATES,
+  MARCH_STEP
 } from "./data.js";
 import { defaultSensors } from "./save.js";
+import { createMap } from "./map.js";
+import { createWorld, partiesNear, pathToward, restoreWorld, siteById } from "./world.js";
 import {
   adjacentToRoad,
   assignLabor,
@@ -30,6 +33,7 @@ import {
   cityRatings,
   getTile,
   inBounds,
+  neighbors,
   recordHistory,
   recountCity,
   tickCity
@@ -96,25 +100,7 @@ function unlocked(city, type) {
   return !def.unlockTech || city.techs.includes(def.unlockTech);
 }
 
-export function createMap() {
-  const tiles = [];
-  for (let y = 0; y < ROWS; y += 1) {
-    for (let x = 0; x < COLS; x += 1) {
-      const code = TERRAIN_MAP[y][x];
-      const site = siteAt(x, y);
-      tiles.push({
-        x,
-        y,
-        terrain: code === "W" ? "water" : code === "H" ? "hill" : code === "F" ? "fertile" : "grass",
-        plaza: code === "M",
-        siteId: site ? site.id : null,
-        explored: !site,
-        bush: code !== "W" && code !== "H" && code !== "M"
-      });
-    }
-  }
-  return tiles;
-}
+export { createMap };
 
 function emptyResources() {
   return {
@@ -128,11 +114,17 @@ function emptyResources() {
     furniture: 0,
     oil: 0,
     weapons: 0,
+    grapes: 0,
+    wine: 0,
+    art: 0,
+    ironware: 0,
+    horses: 0,
+    ships: 0,
     coins: 90
   };
 }
 
-function createCity(player) {
+function createCity(player, setting = "river") {
   const laborPriority = {};
   LABOR_CATS.forEach((cat, i) => {
     laborPriority[cat.id] = LABOR_CATS.length - i;
@@ -142,8 +134,9 @@ function createCity(player) {
   return {
     ownerId: player.id,
     name: player.cityName,
+    setting,
     revision: 1,
-    tiles: createMap(),
+    tiles: createMap(setting),
     buildings: [],
     resources: emptyResources(),
     population: 0,
@@ -194,10 +187,12 @@ export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS) {
   }
   const players = {};
   const cities = {};
+  const world = createWorld(rosterIds);
   for (const id of rosterIds) {
     const p = playerById(id);
+    const site = siteById(world, id);
     players[p.id] = { id: p.id, toolLevel: 1, builds: 0, discoveries: 0, contestsWon: 0, triviaRight: 0 };
-    cities[p.id] = createCity(p);
+    cities[p.id] = createCity(p, site?.setting || "river");
     recordHistory({ season: 1 }, cities[p.id]);
   }
   const familyId =
@@ -211,9 +206,11 @@ export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS) {
     actionsLeft: ACTIONS_PER_TURN,
     players,
     cities,
+    world,
     empire: EMPIRE_CITIES.map((city) => ({
       id: city.id,
       name: city.name,
+      setting: city.setting,
       blurb: city.blurb,
       coins: city.coins,
       stock: { ...city.stock },
@@ -243,6 +240,7 @@ export function clearLand(state, x, y) {
   if (!tile.bush) return { ok: false, reason: "This land is already clear.", state };
   if (tile.siteId && !tile.explored) return { ok: false, reason: "Explore this ruin first.", state };
   tile.bush = false;
+  tile.empty = false;
   next.actionsLeft -= 1;
   log(next, `${player.name} cleared bush in ${city.name}.`);
   bump(next, city);
@@ -273,6 +271,10 @@ export function contestStrength(state, ownerId) {
   const player = state.players[ownerId];
   let strength = 1 + Math.floor((city.resources.weapons || 0) / 2) + Math.floor(city.population / 8);
   if (city.buildings.some((b) => b.type === "barracks")) strength += 3;
+  if (city.buildings.some((b) => b.type === "fort")) strength += 4;
+  if ((city.resources.horses || 0) >= 2) strength += 1;
+  if ((city.resources.ships || 0) >= 1) strength += 1;
+  if ((city.resources.ironware || 0) >= 2) strength += 1;
   if (city.gods.mars >= 70) strength += 1;
   if (ownerId === "brother") strength += player.toolLevel;
   if (city.health < 4) strength -= 1;
@@ -293,6 +295,9 @@ export function placeBuilding(state, type, x, y) {
   if (tile.terrain === "water" || tile.terrain === "hill") return { ok: false, reason: "Build on grass or fertile land.", state };
   if (tile.siteId && !tile.explored) return { ok: false, reason: "Explore this ruin first.", state };
   if (tile.bush && type !== "road") return { ok: false, reason: "Clear the bush before building here.", state };
+  if (BUILDINGS[type].shore && !neighbors(x, y).some(([nx, ny]) => getTile(city, nx, ny).terrain === "water")) {
+    return { ok: false, reason: "Docks, wharfs, and navy yards must sit beside water.", state };
+  }
   if (buildingAt(city, x, y)) return { ok: false, reason: "Something already stands here.", state };
   const cost = buildingCost(next, type);
   if (!canAfford(city, cost)) return { ok: false, reason: "Not enough stores for that building.", state };
@@ -571,14 +576,25 @@ function empireById(state, id) {
   return (state.empire || []).find((city) => city.id === id) || null;
 }
 
+function empireTradeReady(city) {
+  if (city.setting === "inland") {
+    return city.buildings.some((b) => b.type === "caravan")
+      ? null
+      : "Inland cities need a camel yard so caravans can reach the empire.";
+  }
+  if (!city.buildings.some((b) => b.type === "market" || b.type === "warehouse" || b.type === "dock")) {
+    return "Build a market, warehouse, or dock to trade with the empire.";
+  }
+  return null;
+}
+
 export function empireSell(state, empireId, good, amount = 2) {
   const next = clone(state);
   const city = cityOf(next);
   const partner = empireById(next, empireId);
   if (!partner) return { ok: false, reason: "Unknown empire city.", state };
-  if (!city.buildings.some((b) => b.type === "market" || b.type === "warehouse")) {
-    return { ok: false, reason: "Build a market or warehouse to trade with the empire.", state };
-  }
+  const blocked = empireTradeReady(city);
+  if (blocked) return { ok: false, reason: blocked, state };
   if (city.tradedThisTurn) return { ok: false, reason: "The city already traded this turn.", state };
   if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
   const price = partner.buyPrice[good];
@@ -602,9 +618,8 @@ export function empireBuy(state, empireId, good, amount = 2) {
   const city = cityOf(next);
   const partner = empireById(next, empireId);
   if (!partner) return { ok: false, reason: "Unknown empire city.", state };
-  if (!city.buildings.some((b) => b.type === "market" || b.type === "warehouse")) {
-    return { ok: false, reason: "Build a market or warehouse to trade with the empire.", state };
-  }
+  const blocked = empireTradeReady(city);
+  if (blocked) return { ok: false, reason: blocked, state };
   if (city.tradedThisTurn) return { ok: false, reason: "The city already traded this turn.", state };
   if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
   const price = partner.sellPrice[good];
@@ -765,6 +780,12 @@ export function fightCity(state, targetId) {
   const defender = next.cities[targetId];
   const player = currentPlayerDef(next);
   if (!defender || targetId === attacker.ownerId) return { ok: false, reason: "Choose another family city.", state };
+  restoreWorld(next);
+  const party = next.world.parties[attacker.ownerId];
+  const goal = siteById(next.world, targetId);
+  if (!party || !goal || Math.abs(party.x - goal.x) + Math.abs(party.y - goal.y) > 1) {
+    return { ok: false, reason: `March to ${defender.name} on the world map before attacking.`, state };
+  }
   if (attacker.foughtThisTurn) return { ok: false, reason: "Your city already fought this turn.", state };
   if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
   const atk = contestStrength(next, attacker.ownerId);
@@ -792,11 +813,57 @@ export function fightCity(state, targetId) {
   return { ok: true, state: next, message };
 }
 
+export function marchToward(state, targetId) {
+  const next = clone(state);
+  restoreWorld(next);
+  const player = currentPlayerDef(next);
+  const party = next.world.parties[player.id];
+  const goal = siteById(next.world, targetId);
+  if (!party || !goal) return { ok: false, reason: "That place is not on the world map.", state };
+  if (next.pendingTrivia) return { ok: false, reason: "Finish the question first.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  const path = pathToward(next.world, player.id, targetId);
+  if (!path.length) return { ok: false, reason: "No route leads there.", state };
+  let index = path.findIndex(([x, y]) => x === party.x && y === party.y);
+  if (index < 0) {
+    index = 0;
+    let best = Infinity;
+    path.forEach(([x, y], i) => {
+      const d = Math.abs(x - party.x) + Math.abs(y - party.y);
+      if (d < best) {
+        best = d;
+        index = i;
+      }
+    });
+  }
+  const dest = path[Math.min(path.length - 1, index + MARCH_STEP)];
+  party.x = dest[0];
+  party.y = dest[1];
+  next.actionsLeft -= 1;
+  const met = partiesNear(next.world, party.x, party.y, player.id);
+  const notes = [`${player.name} marched toward ${goal.name}.`];
+  for (const other of met) {
+    const otherName = playerById(other.ownerId)?.name || other.ownerId;
+    notes.push(`${player.name} met ${otherName} on the map.`);
+    next.world.meetings.unshift({ season: next.season, a: player.id, b: other.ownerId, x: party.x, y: party.y });
+  }
+  next.world.meetings = next.world.meetings.slice(0, 12);
+  for (const note of notes) log(next, note);
+  bump(next, cityOf(next));
+  return { ok: true, state: next, message: notes.join(" ") };
+}
+
 export function conquerCity(state, targetId) {
   const next = clone(state);
   const attacker = cityOf(next);
   const defender = next.cities[targetId];
   if (!defender || targetId === attacker.ownerId) return { ok: false, reason: "Choose another family city.", state };
+  restoreWorld(next);
+  const party = next.world.parties[attacker.ownerId];
+  const goal = siteById(next.world, targetId);
+  if (!party || !goal || Math.abs(party.x - goal.x) + Math.abs(party.y - goal.y) > 1) {
+    return { ok: false, reason: `March to ${defender.name} on the world map before conquering.`, state };
+  }
   if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
   if ((attacker.winsAgainst[targetId] || 0) < 2) return { ok: false, reason: "Win 2 fights against that city before conquering.", state };
   if (contestStrength(next, attacker.ownerId) <= contestStrength(next, defender.ownerId)) {

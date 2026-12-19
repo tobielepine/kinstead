@@ -1,11 +1,15 @@
-export const SAVE_SCHEMA_VERSION = 5;
+export const SAVE_SCHEMA_VERSION = 7;
 export const MAX_PLAYERS = 10;
 export const MIN_PLAYERS = 2;
 export const GAME_ID = "kinstead";
-export const COLS = 8;
-export const ROWS = 10;
+export const COLS = 162;
+export const ROWS = 162;
+export const WORLD_COLS = 320;
+export const WORLD_ROWS = 200;
+export const WORLD_TILES = WORLD_COLS * WORLD_ROWS;
+export const MARCH_STEP = 24;
 export const ACTIONS_PER_TURN = 5;
-export const WALKER_RANGE = 14;
+export const WALKER_RANGE = 36;
 
 export const DEFAULT_PLAYER_IDS = ["brother", "sister", "grandma", "mom"];
 
@@ -263,15 +267,15 @@ export const BUILDINGS = {
   },
   furniture: {
     id: "furniture",
-    name: "Furniture workshop",
-    short: "Furn",
+    name: "Woodworks",
+    short: "Woodw",
     cost: { coins: 14, timber: 2 },
     unlockTech: "pottery",
     jobs: 8,
     labor: "industry",
     consumes: { timber: 4 },
     furniture: 3,
-    desc: "Turns timber into furniture for villas and theaters."
+    desc: "Woodwork shop. Turns timber into furniture and woodwork for villas and theaters."
   },
   oilworks: {
     id: "oilworks",
@@ -533,7 +537,121 @@ export const BUILDINGS = {
     unlockTech: "metallurgy",
     jobs: 8,
     labor: "government",
-    desc: "Needs weapons in the warehouse to raise contest strength."
+    desc: "Army barracks. Needs weapons to raise contest strength."
+  },
+  vineyard: {
+    id: "vineyard",
+    name: "Vineyard",
+    short: "Vines",
+    cost: { coins: 14, timber: 2 },
+    unlockTech: null,
+    jobs: 8,
+    labor: "food",
+    grapes: 6,
+    desc: "Grows grapes for the wine works."
+  },
+  wineworks: {
+    id: "wineworks",
+    name: "Wine works",
+    short: "Wine",
+    cost: { coins: 16, timber: 2 },
+    unlockTech: "irrigation",
+    jobs: 8,
+    labor: "industry",
+    consumes: { grapes: 4 },
+    wine: 3,
+    desc: "Turns grapes into wine. Wine raises luxury."
+  },
+  artstudio: {
+    id: "artstudio",
+    name: "Art studio",
+    short: "Art",
+    cost: { coins: 16, timber: 2 },
+    unlockTech: "writing",
+    jobs: 6,
+    labor: "industry",
+    consumes: { clay: 2, oil: 1 },
+    art: 2,
+    desc: "Makes art from clay and oil. Art raises luxury."
+  },
+  ironworks: {
+    id: "ironworks",
+    name: "Iron works",
+    short: "Ironw",
+    cost: { coins: 18, timber: 3 },
+    unlockTech: "metallurgy",
+    jobs: 8,
+    labor: "industry",
+    consumes: { iron: 3 },
+    ironware: 2,
+    desc: "Turns iron into ironware for building and the army."
+  },
+  dock: {
+    id: "dock",
+    name: "Dock",
+    short: "Dock",
+    cost: { coins: 18, timber: 4 },
+    unlockTech: null,
+    jobs: 6,
+    labor: "industry",
+    shore: true,
+    desc: "Must sit beside water. Opens sea trade with the empire."
+  },
+  wharf: {
+    id: "wharf",
+    name: "Wharf",
+    short: "Wharf",
+    cost: { coins: 14, timber: 3 },
+    unlockTech: null,
+    jobs: 6,
+    labor: "food",
+    shore: true,
+    fish: 4,
+    desc: "Must sit beside water. Lands fish for the granary."
+  },
+  stables: {
+    id: "stables",
+    name: "Stables",
+    short: "Stable",
+    cost: { coins: 16, timber: 3 },
+    unlockTech: null,
+    jobs: 6,
+    labor: "food",
+    horses: 2,
+    desc: "Raises horses for the army and city shows."
+  },
+  fort: {
+    id: "fort",
+    name: "Army fort",
+    short: "Fort",
+    cost: { coins: 24, timber: 4 },
+    unlockTech: "metallurgy",
+    jobs: 10,
+    labor: "government",
+    desc: "Army fort. Needs weapons and horses to hold the city."
+  },
+  navyyard: {
+    id: "navyyard",
+    name: "Navy yard",
+    short: "Navy",
+    cost: { coins: 26, timber: 5 },
+    unlockTech: "metallurgy",
+    jobs: 10,
+    labor: "industry",
+    shore: true,
+    consumes: { timber: 4, ironware: 1 },
+    ships: 1,
+    desc: "Must sit beside water. Builds ships for the navy."
+  },
+  caravan: {
+    id: "caravan",
+    name: "Camel yard",
+    short: "Camels",
+    cost: { coins: 18, timber: 3 },
+    unlockTech: null,
+    jobs: 6,
+    labor: "industry",
+    desc: "Inland cities trade with the empire by camel caravan."
   }
 };
 
@@ -556,15 +674,48 @@ export const TECHS = [
   { id: "masonry", name: "Masonry", unlocks: "Senate", siteId: "quarry" },
   { id: "herbalism", name: "Herbalism", unlocks: "Baths, clinics, and hospitals", siteId: null },
   { id: "engineering", name: "Engineering", unlocks: "Fountains and engineer posts", siteId: null },
-  { id: "metallurgy", name: "Metallurgy", unlocks: "Iron mines, weaponsmiths, and barracks", siteId: null }
+  { id: "metallurgy", name: "Metallurgy", unlocks: "Iron mines, iron works, weaponsmiths, army, and navy", siteId: null }
 ];
 
 export const SITES = [
-  { id: "millstone", name: "Old millstone", x: 1, y: 2, techId: "irrigation", hint: "Water once turned this stone." },
-  { id: "claypit", name: "Old clay beds", x: 6, y: 3, techId: "pottery", hint: "The earth here is soft and red." },
-  { id: "tablets", name: "Stone tablets", x: 2, y: 7, techId: "writing", hint: "Marks are cut into the rock." },
-  { id: "quarry", name: "Cut stone yard", x: 6, y: 8, techId: "masonry", hint: "Blocks were shaped, then left behind." }
+  { id: "millstone", name: "Old millstone", x: 18, y: 24, techId: "irrigation", hint: "Water once turned this stone." },
+  { id: "claypit", name: "Old clay beds", x: 40, y: 32, techId: "pottery", hint: "The earth here is soft and red." },
+  { id: "tablets", name: "Stone tablets", x: 26, y: 48, techId: "writing", hint: "Marks are cut into the rock." },
+  { id: "quarry", name: "Cut stone yard", x: 52, y: 58, techId: "masonry", hint: "Blocks were shaped, then left behind." }
 ];
+
+export function riverCenter(y) {
+  return 36 + Math.round(Math.sin(y / 11) * 6);
+}
+
+export function terrainAt(x, y, setting = "river") {
+  if (x >= 22 && x <= 23 && y >= 22 && y <= 23) return "M";
+  if (setting === "sea") {
+    if (x >= 148) return "W";
+    if (x > 28 && (x + y * 3) % 41 === 0) return "H";
+    if (x >= 140 || (x * 5 + y * 7) % 13 === 0) return "F";
+    return "G";
+  }
+  if (setting === "inland") {
+    if (x > 28 && (x + y * 3) % 37 === 0) return "H";
+    if ((x * 5 + y * 7) % 17 === 0) return "F";
+    return "G";
+  }
+  const river = riverCenter(y);
+  if (Math.abs(x - river) <= 1) return "W";
+  if (x > 28 && (x + y * 3) % 41 === 0 && Math.abs(x - river) > 3) return "H";
+  if (Math.abs(x - river) <= 4) return "F";
+  if (x > 10 && (x * 5 + y * 7) % 13 === 0) return "F";
+  return "G";
+}
+
+export function startsEmpty(x, y, setting = "river") {
+  return terrainAt(x, y, setting) === "G" && x > 8 && (x * 3 + y * 5) % 7 === 0;
+}
+
+export function citySettingFor(index) {
+  return ["river", "sea", "inland"][index % 3];
+}
 
 export const TRIVIA = [
   { id: "t1", q: "How many sides does a triangle have?", answers: ["3", "4", "5"], correct: 0, hint: "Tri means three." },
@@ -643,6 +794,7 @@ export const EMPIRE_CITIES = [
   {
     id: "ostia",
     name: "Ostia",
+    setting: "sea",
     blurb: "Harbor city. Buys pottery and furniture, sells wheat and olives.",
     coins: 90,
     stock: { wheat: 24, olives: 14, clay: 6, timber: 8, iron: 3, pottery: 4, furniture: 2, oil: 2, weapons: 1 },
@@ -652,6 +804,7 @@ export const EMPIRE_CITIES = [
   {
     id: "capua",
     name: "Capua",
+    setting: "river",
     blurb: "Farm and workshop city. Buys oil and weapons, sells clay and timber.",
     coins: 80,
     stock: { wheat: 16, olives: 10, clay: 14, timber: 14, iron: 4, pottery: 6, furniture: 3, oil: 1, weapons: 1 },
@@ -661,7 +814,8 @@ export const EMPIRE_CITIES = [
   {
     id: "lugdunum",
     name: "Lugdunum",
-    blurb: "Northern city. Buys wine-country goods and sells iron and timber.",
+    setting: "inland",
+    blurb: "Inland city. Camel traders carry its iron and timber.",
     coins: 85,
     stock: { wheat: 12, olives: 6, clay: 8, timber: 18, iron: 10, pottery: 3, furniture: 2, oil: 1, weapons: 2 },
     buyPrice: { pottery: 3, furniture: 4, oil: 5, weapons: 4, wheat: 1 },
@@ -680,5 +834,11 @@ export const RESOURCE_KEYS = [
   "furniture",
   "oil",
   "weapons",
+  "grapes",
+  "wine",
+  "art",
+  "ironware",
+  "horses",
+  "ships",
   "coins"
 ];

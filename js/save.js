@@ -1,6 +1,8 @@
 import { FUTURE_HOOKS, GAME_ID, SAVE_SCHEMA_VERSION, rosterFromIds } from "./data.js";
+import { packCityMap, restoreStateMaps } from "./map.js";
+import { restoreWorld } from "./world.js";
 
-const SAVE_KEY = "kinstead.familySave.v5";
+const SAVE_KEY = "kinstead.familySave.v7";
 const DEVICE_KEY = "kinstead.deviceId";
 
 function uuid() {
@@ -27,6 +29,17 @@ export function defaultSensors() {
     wifiNearbyEnabled: false,
     bluetoothNearbyEnabled: false
   };
+}
+
+function packState(state) {
+  const packed = JSON.parse(JSON.stringify(state));
+  for (const city of Object.values(packed.cities || {})) {
+    const map = packCityMap(city);
+    city.cleared = map.cleared;
+    city.explored = map.explored;
+    delete city.tiles;
+  }
+  return packed;
 }
 
 export function wrapSave(state) {
@@ -57,7 +70,7 @@ export function wrapSave(state) {
     },
     sensors: defaultSensors(),
     future: FUTURE_HOOKS,
-    state
+    state: packState(state)
   };
 }
 
@@ -67,6 +80,8 @@ export function loadSave() {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || parsed.schemaVersion !== SAVE_SCHEMA_VERSION || !parsed.state) return null;
+    restoreStateMaps(parsed.state);
+    restoreWorld(parsed.state);
     return parsed;
   } catch {
     return null;

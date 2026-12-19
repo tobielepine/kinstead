@@ -2,8 +2,8 @@ function svg(inner) {
   return `<svg viewBox="0 0 64 64" aria-hidden="true">${inner}</svg>`;
 }
 
-function dirt(fill = "#c9a66a") {
-  return `<rect width="64" height="64" fill="${fill}"/>`;
+function dirt() {
+  return "";
 }
 
 function bushArt() {
@@ -16,6 +16,25 @@ function bushArt() {
     <circle cx="40" cy="30" r="2.2" fill="#e0b13a"/>
     <circle cx="48" cy="40" r="2" fill="#c43b32"/>
     <path d="M14 54h8M42 54h10" stroke="#3d6b28" stroke-width="2"/>
+  `);
+}
+
+function emptyArt() {
+  return svg(`
+    ${dirt("#d7c48a")}
+    <path d="M8 46c8-4 14 2 22-2s14 3 26-1" stroke="#c2a86a" stroke-width="2" fill="none"/>
+    <circle cx="16" cy="22" r="2" fill="#c2a86a"/>
+    <circle cx="40" cy="30" r="1.6" fill="#b89960"/>
+    <circle cx="50" cy="18" r="2" fill="#c2a86a"/>
+    <path d="M22 28c2-6 6-6 8 0" stroke="#8faf62" stroke-width="2" fill="none"/>
+  `);
+}
+
+function riverArt() {
+  return svg(`
+    <path d="M18 0c8 12-6 20 4 32s-8 20 2 32" fill="none" stroke="#d4f1fb" stroke-width="4"/>
+    <path d="M40 0c-6 14 8 22-2 34s6 18-2 30" fill="none" stroke="#8fd0e6" stroke-width="3"/>
+    <ellipse cx="32" cy="20" rx="8" ry="3" fill="#bfe6f4"/>
   `);
 }
 
@@ -44,7 +63,6 @@ function fertileArt() {
 
 function waterArt() {
   return svg(`
-    <rect width="64" height="64" fill="#2f7fa3"/>
     <path d="M-2 18c8 8 16-8 24 0s16-8 24 0 16-8 22 0" fill="none" stroke="#d4f1fb" stroke-width="3"/>
     <path d="M-2 32c8 8 16-8 24 0s16-8 24 0 16-8 22 0" fill="none" stroke="#9fd4ea" stroke-width="3"/>
     <path d="M-2 46c8 8 16-8 24 0s16-8 24 0 16-8 22 0" fill="none" stroke="#6fb8d4" stroke-width="3"/>
@@ -77,7 +95,6 @@ function ruinArt() {
 
 function plazaArt() {
   return svg(`
-    <rect width="64" height="64" fill="#d7c39a"/>
     <rect x="4" y="4" width="56" height="56" fill="#cbb48a" stroke="#7a6240" stroke-width="2"/>
     <path d="M4 20h56M4 44h56M20 4v56M44 4v56" stroke="#b89a68" stroke-width="1.5"/>
     <circle cx="32" cy="32" r="12" fill="#6aa8c0" stroke="#efe6d2" stroke-width="2"/>
@@ -414,6 +431,96 @@ function forumArt() {
   `);
 }
 
+function vineyardArt() {
+  return svg(`
+    ${dirt("#b7c48a")}
+    <path d="M10 50 V22 M22 50 V18 M34 50 V22 M46 50 V18 M54 50 V24" stroke="#6b4420" stroke-width="3"/>
+    <circle cx="14" cy="28" r="4" fill="#6b4c8a"/>
+    <circle cx="26" cy="24" r="4" fill="#6b4c8a"/>
+    <circle cx="38" cy="30" r="4" fill="#5a3d78"/>
+    <circle cx="48" cy="24" r="4" fill="#6b4c8a"/>
+    <path d="M8 50h48" stroke="#3f6b2c" stroke-width="3"/>
+  `);
+}
+
+function wineArt() {
+  return factoryShell("#6b4c8a", `
+    <ellipse cx="22" cy="42" rx="6" ry="9" fill="#8a2f4a"/>
+    <rect x="32" y="34" width="8" height="14" fill="#c9a36a"/>
+    <circle cx="36" cy="32" r="3" fill="#8a2f4a"/>
+  `);
+}
+
+function artStudioArt() {
+  return factoryShell("#c46bb0", `
+    <rect x="14" y="32" width="16" height="14" fill="#efe6d2"/>
+    <circle cx="22" cy="39" r="4" fill="#d4543a"/>
+    <path d="M34 46 L40 30" stroke="#2a2118" stroke-width="2"/>
+  `);
+}
+
+function ironworksArt() {
+  return factoryShell("#6f675c", `
+    <rect x="14" y="40" width="20" height="6" fill="#8a8172"/>
+    <path d="M18 40 L30 28" stroke="#d9d0bc" stroke-width="3"/>
+    <circle cx="34" cy="42" r="4" fill="#c4922a"/>
+  `);
+}
+
+function dockArt() {
+  return svg(`
+    <rect x="0" y="28" width="64" height="10" fill="#8a5a2b"/>
+    <rect x="8" y="38" width="6" height="18" fill="#6b4420"/>
+    <rect x="28" y="38" width="6" height="18" fill="#6b4420"/>
+    <rect x="48" y="38" width="6" height="18" fill="#6b4420"/>
+    <path d="M18 22 h20 l-4 8 h-12 z" fill="#efe6d2"/>
+    <path d="M28 14 v10" stroke="#5c4d3e" stroke-width="2"/>
+  `);
+}
+
+function wharfArt() {
+  return svg(`
+    <rect x="0" y="30" width="64" height="12" fill="#a56b34"/>
+    <rect x="10" y="42" width="5" height="14" fill="#6b4420"/>
+    <rect x="48" y="42" width="5" height="14" fill="#6b4420"/>
+    <ellipse cx="24" cy="22" rx="10" ry="5" fill="#d9d0bc"/>
+    <path d="M34 22 l8 -3" stroke="#5c4d3e" stroke-width="2"/>
+    <rect x="40" y="18" width="10" height="8" fill="#c9a36a"/>
+  `);
+}
+
+function stablesArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="8" y="26" width="48" height="26" fill="#c9a36a" stroke="#6b4420" stroke-width="2"/>
+    <path d="M6 28 L32 12 L58 28 Z" fill="#8a5a2b"/>
+    <rect x="14" y="34" width="12" height="18" fill="#5c3a1c"/>
+    <rect x="38" y="34" width="12" height="18" fill="#5c3a1c"/>
+    <ellipse cx="32" cy="48" rx="8" ry="4" fill="#8a5a2b"/>
+  `);
+}
+
+function fortArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="10" y="24" width="44" height="30" fill="#7a7368" stroke="#2a2118" stroke-width="2"/>
+    <rect x="8" y="16" width="10" height="14" fill="#5c4d3e"/>
+    <rect x="46" y="16" width="10" height="14" fill="#5c4d3e"/>
+    <rect x="27" y="12" width="10" height="16" fill="#5c4d3e"/>
+    <rect x="28" y="38" width="8" height="16" fill="#2a2118"/>
+    <path d="M32 12 v-6" stroke="#9b2f2f" stroke-width="2"/>
+  `);
+}
+
+function navyArt() {
+  return svg(`
+    <rect x="6" y="34" width="52" height="16" fill="#8a5a2b"/>
+    <path d="M12 34 L32 16 L52 34 Z" fill="#efe6d2"/>
+    <path d="M32 16 v18" stroke="#5c4d3e" stroke-width="2"/>
+    <rect x="4" y="48" width="56" height="8" fill="#6b4420"/>
+  `);
+}
+
 function barracksArt() {
   return svg(`
     ${dirt("#c4a066")}
@@ -446,6 +553,15 @@ const BUILDING_ART = {
   ironmine: ironArt,
   pottery: potteryArt,
   furniture: furnitureArt,
+  vineyard: vineyardArt,
+  wineworks: wineArt,
+  artstudio: artStudioArt,
+  ironworks: ironworksArt,
+  dock: dockArt,
+  wharf: wharfArt,
+  stables: stablesArt,
+  fort: fortArt,
+  navyyard: navyArt,
   oilworks: oilArt,
   weaponsmith: weaponArt,
   granary: granaryArt,
@@ -469,8 +585,74 @@ const BUILDING_ART = {
   forum: forumArt,
   senate: forumArt,
   garden: gardenArt,
-  barracks: barracksArt
+  barracks: barracksArt,
+  caravan: caravanArt
 };
+
+function caravanArt() {
+  return svg(`
+    <ellipse cx="22" cy="40" rx="12" ry="8" fill="#c4a066"/>
+    <ellipse cx="42" cy="38" rx="12" ry="8" fill="#b8924a"/>
+    <circle cx="16" cy="46" r="3" fill="#5c4d3e"/>
+    <circle cx="28" cy="46" r="3" fill="#5c4d3e"/>
+    <circle cx="36" cy="44" r="3" fill="#5c4d3e"/>
+    <circle cx="48" cy="44" r="3" fill="#5c4d3e"/>
+    <path d="M18 32c2-8 8-10 12-4" stroke="#8a6234" stroke-width="3" fill="none"/>
+    <path d="M38 30c2-8 8-10 12-4" stroke="#8a6234" stroke-width="3" fill="none"/>
+    <rect x="28" y="22" width="10" height="8" fill="#9b2f2f"/>
+  `);
+}
+
+const GROUND = {
+  water: "#2f7fa3",
+  river: "#2a6f96",
+  sea: "#2f7fa3",
+  hill: "#a8b56e",
+  fertile: "#b8924a",
+  grass: "#c4a066",
+  bush: "#5f8a3c",
+  empty: "#d7c48a",
+  plaza: "#d7c39a",
+  plain: "#8faf62",
+  desert: "#d2b277",
+  cleared: "#c4a066"
+};
+
+export function cityGroundSvg(city, camX, camY, visCols, visRows, tilePx) {
+  const parts = [];
+  for (let y = camY; y < camY + visRows; y += 1) {
+    for (let x = camX; x < camX + visCols; x += 1) {
+      const tile = city.tiles[y * 162 + x];
+      if (!tile) continue;
+      let fill = GROUND.grass;
+      if (tile.terrain === "water") fill = tile.waterKind === "sea" ? GROUND.sea : GROUND.river;
+      else if (tile.terrain === "hill") fill = GROUND.hill;
+      else if (tile.plaza) fill = GROUND.plaza;
+      else if (tile.bush) fill = GROUND.bush;
+      else if (tile.empty) fill = GROUND.empty;
+      else if (tile.terrain === "fertile") fill = GROUND.fertile;
+      else fill = GROUND.cleared;
+      parts.push(`<rect x="${(x - camX) * tilePx}" y="${(y - camY) * tilePx}" width="${tilePx + 0.6}" height="${tilePx + 0.6}" fill="${fill}"/>`);
+    }
+  }
+  const w = visCols * tilePx;
+  const h = visRows * tilePx;
+  return `<svg class="map-ground" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">${parts.join("")}</svg>`;
+}
+
+export function worldGroundSvg(terrainAt, camX, camY, visCols, visRows, tilePx, cols, rows) {
+  const parts = [];
+  for (let y = camY; y < Math.min(rows, camY + visRows); y += 1) {
+    for (let x = camX; x < Math.min(cols, camX + visCols); x += 1) {
+      const kind = terrainAt(x, y);
+      const fill = GROUND[kind] || GROUND.plain;
+      parts.push(`<rect x="${(x - camX) * tilePx}" y="${(y - camY) * tilePx}" width="${tilePx + 0.6}" height="${tilePx + 0.6}" fill="${fill}"/>`);
+    }
+  }
+  const w = visCols * tilePx;
+  const h = visRows * tilePx;
+  return `<svg class="map-ground" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">${parts.join("")}</svg>`;
+}
 
 export function tileArt(tile, building) {
   if (building) {
@@ -478,10 +660,11 @@ export function tileArt(tile, building) {
     return draw ? draw(building) : civicArt("#c9a36a", "#8a5a2b");
   }
   if (tile.siteId && !tile.explored) return ruinArt();
-  if (tile.terrain === "water") return waterArt();
+  if (tile.terrain === "water") return tile.waterKind === "sea" ? waterArt() : riverArt();
   if (tile.terrain === "hill") return hillArt();
   if (tile.plaza) return plazaArt();
   if (tile.bush) return bushArt();
+  if (tile.empty) return emptyArt();
   if (tile.terrain === "fertile") return fertileArt();
   return clearedArt();
 }

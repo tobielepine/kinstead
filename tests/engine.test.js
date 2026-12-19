@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { clearLand, createNewGame, endTurn, placeBuilding, setTaxRate } from "../js/engine.js";
-import { HOUSE_LEVELS, PLAYERS } from "../js/data.js";
+import { COLS, HOUSE_LEVELS, PLAYERS } from "../js/data.js";
 import { wrapSave } from "../js/save.js";
 
 function clearIfNeeded(state, x, y) {
-  const tile = state.cities.brother.tiles[y * 8 + x];
+  const tile = state.cities.brother.tiles[y * COLS + x];
   if (!tile.bush) return state;
   state.actionsLeft = 5;
   const result = clearLand(state, x, y);
@@ -38,7 +38,7 @@ test("roads do not spend an action and clear their tile", () => {
   const actions = state.actionsLeft;
   state = placeBuilding(state, "road", 1, 1).state;
   assert.equal(state.actionsLeft, actions);
-  assert.equal(state.cities.brother.tiles[1 * 8 + 1].bush, false);
+  assert.equal(state.cities.brother.tiles[1 * COLS + 1].bush, false);
 });
 
 test("a staffed food loop can evolve housing past a tent", () => {
@@ -78,7 +78,7 @@ test("high tax can be set on one city only", () => {
 
 test("save envelope keeps sensors off and family-only", () => {
   const wrapped = wrapSave(createNewGame());
-  assert.equal(wrapped.schemaVersion, 5);
+  assert.equal(wrapped.schemaVersion, 7);
   assert.equal(wrapped.sensors.cameraEnabled, false);
   assert.equal(wrapped.family.visibility, "family-only");
   assert.equal(wrapped.family.maxPlayers, 10);

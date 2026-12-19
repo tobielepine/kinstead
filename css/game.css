@@ -119,20 +119,41 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
   padding: 8px;
   overflow: auto;
 }
-.map {
-  display: grid;
-  grid-template-columns: repeat(8, 52px);
-  gap: 3px;
+.map-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  align-items: center;
+}
+.map-controls button { min-height: 40px; padding: 6px 10px; font-size: 0.85rem; }
+.map-stage {
+  position: relative;
   width: max-content;
 }
+.map-ground {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+.map {
+  display: grid;
+  gap: 0;
+  width: max-content;
+  touch-action: none;
+  position: relative;
+  background: transparent;
+}
 .tile {
-  width: 52px;
-  height: 52px;
-  border-radius: 6px;
-  border: 1px solid rgba(42, 33, 24, 0.35);
+  width: 36px;
+  height: 36px;
+  border-radius: 0;
+  border: 0;
   padding: 0;
-  overflow: hidden;
-  background: #5f8a3c;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
 }
 .tile svg { width: 100%; height: 100%; display: block; }
 .labor-row {
@@ -143,12 +164,36 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
   margin: 6px 0;
 }
 .sheet h3 { margin: 12px 0 6px; font-size: 1rem; }
-.tile.selected { outline: 3px solid #fff8ec; box-shadow: 0 0 0 3px var(--clay); }
+.world-mark {
+  display: grid;
+  place-items: center;
+  width: 78%;
+  height: 78%;
+  margin: 11%;
+  border-radius: 999px;
+  color: #fff8ec;
+  font-weight: 700;
+  font-size: 0.75rem;
+}
+.world-mark.party { background: #2a2118; }
+.route-mark {
+  display: block;
+  width: 42%;
+  height: 42%;
+  margin: 29%;
+  border-radius: 999px;
+  background: rgba(196, 146, 42, 0.85);
+}
+.tile.selected {
+  outline: 3px solid #fff8ec;
+  box-shadow: inset 0 0 0 2px var(--clay);
+  background: rgba(255, 248, 236, 0.18);
+}
 .tile small { font-weight: 600; font-size: 0.65rem; }
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 6px;
   position: sticky;
   bottom: 0;
@@ -219,6 +264,64 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
   gap: 6px;
   margin-bottom: 8px;
 }
+.construct-dock {
+  margin: 10px 0;
+  padding: 10px;
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  background: #fff8ec;
+}
+.construct-hint { margin: 0 0 8px; color: var(--muted); }
+.construct-cats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.construct-cat {
+  min-height: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  padding: 8px 6px;
+}
+.construct-cat small { font-size: 0.72rem; color: var(--muted); }
+.construct-cat.active { background: var(--ink); color: var(--paper); }
+.construct-cat.active small { color: #f4ead7; }
+.construct-sub {
+  margin-bottom: 10px;
+  padding: 8px;
+  border-radius: 14px;
+  background: #f4ead7;
+}
+.construct-subhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.construct-choices {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+.construct-card {
+  flex: 0 0 112px;
+  min-height: 108px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  padding: 8px;
+}
+.construct-art { width: 48px; height: 48px; display: block; }
+.construct-art svg { width: 48px; height: 48px; }
 .graph {
   width: 100%;
   height: 88px;
@@ -237,8 +340,8 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
   .stats { grid-template-columns: repeat(8, 1fr); }
   .screen { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
   .tabs { position: static; }
+  .construct-cats { grid-template-columns: repeat(8, 1fr); }
   .map-wrap { margin-bottom: 8px; }
-  .map { grid-template-columns: repeat(8, 64px); }
-  .tile { width: 64px; height: 64px; }
+  .map-wrap { min-height: 520px; }
   .hero h1 { font-size: 2.4rem; }
 }

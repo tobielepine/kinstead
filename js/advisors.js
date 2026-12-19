@@ -1,4 +1,5 @@
-import { laborReport } from "./sim.js";
+import { cityEconomy, disgruntledTaxRate, laborReport, taxDiscontent, taxDisgruntled, unemploymentPercent } from "./sim.js";
+import { TAX_RATES } from "./data.js";
 
 export const ADVISORS = [
   { id: "overview", name: "Overview" },
@@ -18,7 +19,9 @@ export const ADVISORS = [
   { id: "luxury", name: "Luxury" },
   { id: "poverty", name: "Poverty" },
   { id: "gods", name: "Gods" },
-  { id: "housing", name: "Housing" }
+  { id: "housing", name: "Housing" },
+  { id: "army", name: "Army" },
+  { id: "navy", name: "Navy" }
 ];
 
 function houses(city) {
@@ -31,8 +34,37 @@ function coverage(city, key) {
   return Math.round((list.filter((h) => (h.services?.[key] || 0) > 0).length / list.length) * 100);
 }
 
+function taxEffects(city) {
+  const atSix = disgruntledTaxRate(0.06);
+  const atTwentyFour = disgruntledTaxRate(0.24);
+  const now = taxDisgruntled(city) ? "People are disgruntled by the current tax." : "The current tax is still tolerated.";
+  return `${now} At 6% unemployment, people turn against ${atSix ? `${atSix.name.toLowerCase()} (${Math.round(atSix.rate * 100)}%)` : "no listed tax"}. At 24% unemployment, they turn against ${atTwentyFour ? `${atTwentyFour.name.toLowerCase()} (${Math.round(atTwentyFour.rate * 100)}%)` : "no listed tax"} sooner. Tax discontent rises faster when more workers are idle. Forums must still walk to houses or the tax is lost.`;
+}
+
+function employmentEffects(city) {
+  return `Unemployment is ${unemploymentPercent(city)}% of workers. The same tax rate causes more discontent when unemployment is high. Open jobs attract newcomers. High unemployment raises poverty and can drive people away.`;
+}
+
 function count(city, type) {
   return city.buildings.filter((b) => b.type === type).length;
+}
+
+function rateStats(city) {
+  const economy = cityEconomy(city);
+  return [
+    ["GDP", economy.gdp],
+    ["GDP per person", economy.gdpPerCapita],
+    ["Food per person", economy.foodPerCapita],
+    ["Goods per person", economy.goodsPerCapita],
+    ["Food choices", economy.foodChoices],
+    ["Output rate", `${Math.round(economy.outputRate * 100)}%`],
+    ["Attraction", economy.attraction]
+  ];
+}
+
+function linkedEffects(city, extra) {
+  const economy = cityEconomy(city);
+  return `GDP ${economy.gdp}, ${economy.gdpPerCapita} per person. Output is ${Math.round(economy.outputRate * 100)}% after tax and unemployment. Food choices ${economy.foodChoices}, attraction ${economy.attraction}. ${extra}`;
 }
 
 export function advisorReport(city, id) {
@@ -41,16 +73,17 @@ export function advisorReport(city, id) {
   const reports = {
     overview: {
       title: "City overview",
-      series: "sentiment",
+      series: "gdp",
       stats: [
         ["People", city.population],
         ["Sentiment", city.sentiment],
+        ...rateStats(city),
         ["Luxury", city.luxury || 0],
         ["Poverty", city.poverty || 0],
         ["Health", city.health],
         ["Coins", city.resources.coins]
       ],
-      effects: "Sentiment decides whether newcomers arrive or leave. Luxury and poverty pull that mood up or down."
+      effects: linkedEffects(city, "Attraction decides whether newcomers arrive or leave.")
     },
     education: {
       title: "Education advisor",
@@ -77,14 +110,18 @@ export function advisorReport(city, id) {
     },
     labor: {
       title: "Employment advisor",
-      series: "unemployed",
+      series: "unemploymentRate",
       stats: [
         ["Workers", labor.available],
         ["Employed", labor.employed],
         ["Unemployed", labor.unemployed],
-        ["Job shortage", labor.shortage]
+        ["Unemployment", `${unemploymentPercent(city)}%`],
+        ["Tax rate", `${Math.round((TAX_RATES[city.taxRate] || TAX_RATES.normal).rate * 100)}%`],
+        ["Tax discontent", taxDiscontent(city)],
+        ["Job shortage", labor.shortage],
+        ...rateStats(city)
       ],
-      effects: "Open jobs attract newcomers. High unemployment raises poverty and can drive people away."
+      effects: linkedEffects(city, employmentEffects(city))
     },
     water: {
       title: "Water advisor",
@@ -106,9 +143,10 @@ export function advisorReport(city, id) {
         ["Food stored", city.resources.food],
         ["Granaries", count(city, "granary")],
         ["Markets", count(city, "market")],
-        ["Fed houses", `${coverage(city, "food")}%`]
+        ["Fed houses", `${coverage(city, "food")}%`],
+        ...rateStats(city)
       ],
-      effects: "Empty granaries make people leave. Markets must reach houses before housing can evolve."
+      effects: linkedEffects(city, "More food choices raise attraction. Thin food per person makes people leave.")
     },
     industry: {
       title: "Industry advisor",
@@ -119,9 +157,10 @@ export function advisorReport(city, id) {
         ["Iron mines", count(city, "ironmine")],
         ["Clay", city.resources.clay],
         ["Timber", city.resources.timber],
-        ["Iron", city.resources.iron]
+        ["Iron", city.resources.iron],
+        ...rateStats(city)
       ],
-      effects: "Raw materials feed workshops. Without road links to a warehouse, carts cannot store them."
+      effects: linkedEffects(city, "Taxes and idle workers cut the output rate. Raw goods raise GDP.")
     },
     farming: {
       title: "Farming advisor",
@@ -129,8 +168,11 @@ export function advisorReport(city, id) {
       stats: [
         ["Wheat farms", count(city, "wheat")],
         ["Olive farms", count(city, "olives")],
+        ["Vineyards", count(city, "vineyard")],
+        ["Wharfs", count(city, "wharf")],
         ["Wheat", city.resources.wheat],
         ["Olives", city.resources.olives],
+        ["Grapes", city.resources.grapes || 0],
         ["Ceres", city.gods.ceres]
       ],
       effects: "Farms need workers and a granary on the road net. Angry Ceres cuts the harvest."
@@ -143,34 +185,46 @@ export function advisorReport(city, id) {
         ["Markets", count(city, "market")],
         ["Warehouses", count(city, "warehouse")],
         ["Mercury", city.gods.mercury],
-        ["Empire partners", 3]
+        ["Empire partners", 3],
+        ...rateStats(city)
       ],
-      effects: "Family markets and computer empire cities both buy and sell. A small family can still trade with Ostia, Capua, and Lugdunum."
+      effects: linkedEffects(city, "Trade changes GDP per person, and that changes attraction and luxury.")
     },
     goods: {
       title: "Workshop advisor",
       series: "goods",
       stats: [
         ["Pottery", city.resources.pottery],
-        ["Furniture", city.resources.furniture],
+        ["Woodwork", city.resources.furniture],
         ["Oil", city.resources.oil],
+        ["Wine", city.resources.wine || 0],
+        ["Art", city.resources.art || 0],
+        ["Ironware", city.resources.ironware || 0],
         ["Weapons", city.resources.weapons],
         ["Potters", count(city, "pottery")],
-        ["Carpenters", count(city, "furniture")]
+        ["Woodworks", count(city, "furniture")],
+        ["Wine works", count(city, "wineworks")],
+        ["Art studios", count(city, "artstudio")],
+        ["Iron works", count(city, "ironworks")],
+        ...rateStats(city)
       ],
-      effects: "Pottery, furniture, and oil let houses evolve. Weapons strengthen the barracks."
+      effects: linkedEffects(city, "Finished goods raise goods per person, luxury, and GDP.")
     },
     taxes: {
       title: "Tax advisor",
       series: "tax",
       stats: [
-        ["Tax rate", city.taxRate],
+        ["Tax rate", `${Math.round((TAX_RATES[city.taxRate] || TAX_RATES.normal).rate * 100)}%`],
+        ["Unemployment", `${unemploymentPercent(city)}%`],
+        ["Tax discontent", taxDiscontent(city)],
+        ["Disgruntled", taxDisgruntled(city) ? "Yes" : "No"],
         ["Wage rate", city.wageRate],
         ["Coins", city.resources.coins],
         ["Forums", count(city, "forum") + count(city, "senate")],
-        ["Taxed houses", `${coverage(city, "tax")}%`]
+        ["Taxed houses", `${coverage(city, "tax")}%`],
+        ...rateStats(city)
       ],
-      effects: "Forums must walk to houses or tax is lost. Harsh tax raises poverty and drives people away."
+      effects: linkedEffects(city, taxEffects(city))
     },
     entertainment: {
       title: "Entertainment advisor",
@@ -254,9 +308,41 @@ export function advisorReport(city, id) {
         ["Average level", list.length ? (list.reduce((s, h) => s + (h.level || 0), 0) / list.length).toFixed(1) : 0]
       ],
       effects: "Empty good housing invites newcomers. Crowded or poor housing makes people leave."
+    },
+    army: {
+      title: "Army advisor",
+      series: "army",
+      stats: [
+        ["Barracks", count(city, "barracks")],
+        ["Forts", count(city, "fort")],
+        ["Stables", count(city, "stables")],
+        ["Weapons", city.resources.weapons || 0],
+        ["Horses", city.resources.horses || 0],
+        ["Ironware", city.resources.ironware || 0],
+        ["Mars", city.gods.mars]
+      ],
+      effects: "Barracks, forts, weapons, and horses raise contest strength. A weak army cannot hold the city."
+    },
+    navy: {
+      title: "Navy advisor",
+      series: "navy",
+      stats: [
+        ["Docks", count(city, "dock")],
+        ["Wharfs", count(city, "wharf")],
+        ["Navy yards", count(city, "navyyard")],
+        ["Ships", city.resources.ships || 0]
+      ],
+      effects: "Docks earn sea trade. Wharfs land fish. Navy yards build ships that strengthen the city."
     }
   };
-  return reports[id] || reports.overview;
+  const report = reports[id] || reports.overview;
+  const labels = new Set(report.stats.map(([label]) => label));
+  const extra = rateStats(city).filter(([label]) => !labels.has(label));
+  return {
+    ...report,
+    stats: [...report.stats, ...extra],
+    effects: report.effects.includes("GDP ") ? report.effects : linkedEffects(city, report.effects)
+  };
 }
 
 export function graphSvg(history, key) {

@@ -113,8 +113,103 @@ export function laborReport(city) {
     assigned,
     employed,
     unemployed: Math.max(0, available - employed),
+    unemploymentRate: available ? Math.max(0, available - employed) / available : 0,
     shortage: Math.max(0, Object.values(needed).reduce((s, n) => s + n, 0) - employed)
   };
+}
+
+export function unemploymentPercent(city) {
+  return Math.round(laborReport(city).unemploymentRate * 100);
+}
+
+export function taxDiscontent(city) {
+  const tax = TAX_RATES[city.taxRate] || TAX_RATES.normal;
+  const unemployment = laborReport(city).unemploymentRate;
+  return Math.round(tax.rate * 100 * (0.6 + unemployment * 4) * 10) / 10;
+}
+
+export function taxDisgruntled(city) {
+  return taxDiscontent(city) >= 8;
+}
+
+export function taxMood(city) {
+  const tax = TAX_RATES[city.taxRate] || TAX_RATES.normal;
+  if (tax.rate === 0) return 8;
+  return Math.round(3 - taxDiscontent(city));
+}
+
+export function disgruntledTaxRate(unemploymentRate) {
+  for (const tax of Object.values(TAX_RATES)) {
+    const discontent = tax.rate * 100 * (0.6 + unemploymentRate * 4);
+    if (discontent >= 8) return tax;
+  }
+  return null;
+}
+
+const GOOD_VALUE = {
+  wheat: 2,
+  olives: 3,
+  grapes: 2,
+  clay: 1,
+  timber: 2,
+  iron: 3,
+  pottery: 4,
+  furniture: 5,
+  oil: 5,
+  wine: 6,
+  art: 6,
+  ironware: 5,
+  weapons: 5
+};
+
+export function cityEconomy(city) {
+  const people = Math.max(1, city.population || 0);
+  const labor = laborReport(city);
+  const tax = TAX_RATES[city.taxRate] || TAX_RATES.normal;
+  const foodChoices = ["wheat", "olives", "grapes"].filter((key) => (city.resources[key] || 0) > 0).length;
+  const food = (city.resources.wheat || 0) + (city.resources.olives || 0);
+  const goods =
+    (city.resources.pottery || 0) +
+    (city.resources.furniture || 0) +
+    (city.resources.oil || 0) +
+    (city.resources.wine || 0) +
+    (city.resources.art || 0) +
+    (city.resources.ironware || 0);
+  let gdp = city.resources.coins || 0;
+  for (const [key, value] of Object.entries(GOOD_VALUE)) gdp += (city.resources[key] || 0) * value;
+  const foodPerCapita = food / people;
+  const goodsPerCapita = goods / people;
+  const gdpPerCapita = gdp / people;
+  const outputRate = Math.max(0.5, 1 - tax.rate * (1.4 + labor.unemploymentRate * 2));
+  let attraction = 36;
+  attraction += Math.min(18, foodPerCapita * 10);
+  attraction += foodChoices * 6;
+  attraction += Math.min(14, gdpPerCapita * 0.35);
+  attraction += Math.min(8, goodsPerCapita * 4);
+  attraction -= taxDiscontent(city);
+  attraction -= labor.unemploymentRate * 24;
+  attraction += ((city.health || 5) - 5) * 1.5;
+  if (city.wageRate === "high") attraction += 3;
+  if (city.wageRate === "low") attraction -= 4;
+  return {
+    gdp: Math.round(gdp),
+    gdpPerCapita: Math.round(gdpPerCapita * 10) / 10,
+    foodPerCapita: Math.round(foodPerCapita * 100) / 100,
+    goodsPerCapita: Math.round(goodsPerCapita * 100) / 100,
+    foodChoices,
+    outputRate: Math.round(outputRate * 100) / 100,
+    attraction: Math.max(0, Math.min(100, Math.round(attraction))),
+    taxRate: tax.rate,
+    unemploymentRate: labor.unemploymentRate
+  };
+}
+
+export function cityAttraction(city) {
+  return cityEconomy(city).attraction;
+}
+
+export function outputRate(city) {
+  return cityEconomy(city).outputRate;
 }
 
 export function assignLabor(city) {
@@ -294,11 +389,12 @@ function deliverToStorage(city, from, key, amount, storageType) {
 
 export function runIndustry(city, notes) {
   const harvestBonus = city.gods.ceres >= 70 ? 1.25 : city.gods.ceres <= 30 ? 0.7 : 1;
+  const produced = outputRate(city);
   for (const b of city.buildings) {
     const def = BUILDINGS[b.type];
     const staff = staffRatio(city, b);
     if (staff <= 0 && def.labor) continue;
-    const scale = def.labor ? staff : 1;
+    const scale = (def.labor ? staff : 1) * produced;
     if (b.type === "wheat") {
       const grown = Math.round((def.wheat + (getTile(city, b.x, b.y).terrain === "fertile" ? 2 : 0)) * scale * harvestBonus);
       const stored = deliverToStorage(city, b, "wheat", grown, "granary");
@@ -313,13 +409,33 @@ export function runIndustry(city, notes) {
     if (b.type === "claypit") deliverToStorage(city, b, "clay", Math.round(def.clay * scale), "warehouse");
     if (b.type === "timberyard") deliverToStorage(city, b, "timber", Math.round(def.timber * scale), "warehouse");
     if (b.type === "ironmine") deliverToStorage(city, b, "iron", Math.round(def.iron * scale), "warehouse");
+    if (b.type === "vineyard") {
+      const grown = Math.round(def.grapes * scale * harvestBonus);
+      deliverToStorage(city, b, "grapes", grown, "granary");
+    }
+    if (b.type === "wharf") {
+      const fish = Math.round((def.fish || 0) * scale);
+      deliverToStorage(city, b, "wheat", fish, "granary");
+      if (fish) notes.push(`${city.name} wharf landed fish, stored as food.`);
+    }
+    if (b.type === "stables") {
+      city.resources.horses = Math.min(20, (city.resources.horses || 0) + Math.max(1, Math.round((def.horses || 1) * scale)));
+    }
+    if (b.type === "dock" && staffRatio(city, b) >= 0.5) {
+      city.resources.coins += 2;
+      notes.push(`${city.name} dock earned 2 coins from sea trade.`);
+    }
   }
 
   const workshops = [
     ["pottery", "clay", "pottery"],
     ["furniture", "timber", "furniture"],
     ["oilworks", "olives", "oil"],
-    ["weaponsmith", "iron", "weapons"]
+    ["weaponsmith", "iron", "weapons"],
+    ["wineworks", "grapes", "wine"],
+    ["artstudio", "clay", "art"],
+    ["ironworks", "iron", "ironware"],
+    ["navyyard", "timber", "ships"]
   ];
   for (const [type, raw] of workshops) {
     for (const b of city.buildings.filter((x) => x.type === type)) {
@@ -336,8 +452,8 @@ export function runIndustry(city, notes) {
       }
       if (!can) continue;
       for (const [key, need] of Object.entries(def.consumes || {})) takeStock(city, key, need);
-      const madeKey = type === "oilworks" ? "oil" : type === "weaponsmith" ? "weapons" : type;
-      const made = Math.max(1, Math.round((def[madeKey] || 1) * staff));
+      const madeKey = type === "oilworks" ? "oil" : type === "weaponsmith" ? "weapons" : type === "wineworks" ? "wine" : type === "artstudio" ? "art" : type === "ironworks" ? "ironware" : type === "navyyard" ? "ships" : type;
+      const made = Math.max(1, Math.round((def[madeKey] || 1) * staff * produced));
       city.resources[madeKey] = (city.resources[madeKey] || 0) + made;
       notes.push(`${city.name} made ${made} ${madeKey}.`);
     }
@@ -369,6 +485,7 @@ export function runMarkets(city, notes) {
       market.marketPottery = (city.resources.pottery || 0) > 0;
       market.marketFurniture = (city.resources.furniture || 0) > 0;
       market.marketOil = (city.resources.oil || 0) > 0;
+      market.marketWine = (city.resources.wine || 0) > 0;
     }
   }
   if (city.buildings.some((b) => b.type === "market" && b.marketFood)) {
@@ -480,26 +597,26 @@ export function citySentiment(city) {
   const tax = TAX_RATES[city.taxRate];
   const wage = WAGE_RATES[city.wageRate];
   const labor = laborReport(city);
-  let sentiment = 50 + tax.sentiment + wage.sentiment;
-  if (city.resources.food >= Math.max(4, city.population / 3)) sentiment += 6;
-  else sentiment -= 10;
-  if (city.housing > city.population) sentiment += 4;
-  if (labor.unemployed > 4) sentiment -= 6;
-  if (labor.shortage > 4) sentiment += 3;
-  if (city.health >= 7) sentiment += 4;
-  if (city.health <= 3) sentiment -= 8;
-  if ((city.crime || 0) >= 5) sentiment -= 6;
-  if (city.godMood >= 65) sentiment += 4;
-  if (city.gods.venus >= 70) sentiment += 4;
-  if (city.unpaidWages) sentiment -= 10;
-  if (city.partyThisTurn) sentiment += 3;
-  if (city.festivalThisTurn) sentiment += 5;
+  const economy = cityEconomy(city);
+  let sentiment = 40 + taxMood(city) + wage.sentiment;
+  sentiment += Math.round((economy.foodPerCapita - 0.25) * 14);
+  sentiment += economy.foodChoices * 3;
+  sentiment += Math.round((economy.gdpPerCapita - 6) * 0.35);
+  sentiment += Math.round((economy.outputRate - 0.85) * 20);
+  if (city.housing > city.population) sentiment += Math.round(economy.attraction / 20);
+  sentiment -= Math.round(labor.unemploymentRate * 20);
+  if (taxDisgruntled(city)) sentiment -= Math.round(4 + labor.unemploymentRate * 10);
+  sentiment += Math.round(((city.health || 5) - 5) * 1.2);
+  sentiment -= Math.round((city.crime || 0) * 0.8);
+  sentiment += Math.round(((city.godMood || 50) - 50) / 8);
+  if (city.unpaidWages) sentiment -= 8 + Math.round(labor.unemploymentRate * 6);
+  if (city.partyThisTurn) sentiment += 2 + economy.foodChoices;
+  if (city.festivalThisTurn) sentiment += 3 + Math.round(economy.goodsPerCapita * 2);
   const houses = city.buildings.filter((b) => b.type === "housing");
   const fun = houses.filter((h) => (h.services?.entertainment || 0) > 0).length;
-  if (houses.length && fun / houses.length >= 0.5) sentiment += 4;
-  if ((city.luxury || 0) >= 60) sentiment += 4;
-  if ((city.poverty || 0) >= 55) sentiment -= 8;
-  if ((city.luxury || 0) >= 55 && (city.poverty || 0) >= 50) sentiment -= 6;
+  if (houses.length) sentiment += Math.round((fun / houses.length) * 6);
+  sentiment += Math.round(((city.luxury || 0) - (city.poverty || 0)) / 12);
+  if ((city.luxury || 0) >= 55 && (city.poverty || 0) >= 50) sentiment -= Math.round(economy.gdpPerCapita / 8);
   city.sentiment = Math.max(0, Math.min(100, Math.round(sentiment)));
   return city.sentiment;
 }
@@ -509,20 +626,23 @@ export function updateLuxuryPoverty(city, notes) {
   const labor = laborReport(city);
   const rich = houses.filter((h) => (h.level || 0) >= 7).length;
   const poor = houses.filter((h) => (h.level || 0) <= 3).length;
-  let luxury = 8 + rich * 14;
-  luxury += Math.min(12, city.resources.furniture || 0);
-  luxury += Math.min(12, (city.resources.oil || 0) * 2);
-  if (city.buildings.some((b) => b.type === "garden")) luxury += 6;
-  if (houses.some((h) => (h.services?.entertainment || 0) > 0)) luxury += 8;
-  if (city.wageRate === "high") luxury += 4;
+  const economy = cityEconomy(city);
+  let luxury = 6 + rich * 10;
+  luxury += Math.min(16, economy.goodsPerCapita * 8);
+  luxury += Math.min(12, economy.gdpPerCapita * 0.25);
+  luxury += economy.foodChoices * 2;
+  if (city.buildings.some((b) => b.type === "garden")) luxury += 4;
+  if (houses.length) luxury += Math.round((houses.filter((h) => (h.services?.entertainment || 0) > 0).length / houses.length) * 8);
+  if (city.wageRate === "high") luxury += 3;
   city.luxury = Math.max(0, Math.min(100, Math.round(luxury)));
 
-  let poverty = 12 + poor * 9 + labor.unemployed * 2;
-  if ((city.resources.food || 0) < 4) poverty += 16;
-  if (city.wageRate === "low") poverty += 10;
-  if (city.taxRate === "harsh" || city.taxRate === "high") poverty += 8;
-  if ((city.crime || 0) >= 5) poverty += 8;
-  if (city.health <= 3) poverty += 8;
+  let poverty = 10 + poor * 7 + labor.unemploymentRate * 28;
+  poverty += Math.max(0, 0.35 - economy.foodPerCapita) * 30;
+  poverty += taxDiscontent(city) * 0.6;
+  poverty += Math.max(0, 8 - economy.gdpPerCapita);
+  if (city.wageRate === "low") poverty += 6 + labor.unemploymentRate * 8;
+  poverty += (city.crime || 0) * 1.2;
+  poverty += Math.max(0, 5 - (city.health || 0)) * 2;
   city.poverty = Math.max(0, Math.min(100, Math.round(poverty)));
 
   if (city.poverty >= 55) {
@@ -554,10 +674,16 @@ export function recordHistory(state, city) {
     education: houses.length ? houses.filter((h) => (h.services?.education || 0) > 0).length : 0,
     employed: labor.employed,
     unemployed: labor.unemployed,
-    industry: (city.resources.pottery || 0) + (city.resources.furniture || 0) + (city.resources.oil || 0) + (city.resources.weapons || 0),
-    farm: (city.resources.wheat || 0) + (city.resources.olives || 0),
+    unemploymentRate: Math.round(labor.unemploymentRate * 100),
+    taxDiscontent: taxDiscontent(city),
+    gdp: cityEconomy(city).gdp,
+    attraction: cityAttraction(city),
+    industry: (city.resources.pottery || 0) + (city.resources.furniture || 0) + (city.resources.oil || 0) + (city.resources.weapons || 0) + (city.resources.wine || 0) + (city.resources.art || 0) + (city.resources.ironware || 0),
+    farm: (city.resources.wheat || 0) + (city.resources.olives || 0) + (city.resources.grapes || 0),
+    army: (city.resources.weapons || 0) + (city.resources.horses || 0),
+    navy: city.resources.ships || 0,
     trade: city.resources.coins || 0,
-    goods: (city.resources.pottery || 0) + (city.resources.furniture || 0) + (city.resources.oil || 0),
+    goods: (city.resources.pottery || 0) + (city.resources.furniture || 0) + (city.resources.oil || 0) + (city.resources.wine || 0) + (city.resources.art || 0),
     tax: city.resources.coins || 0,
     entertainment: houses.filter((h) => (h.services?.entertainment || 0) > 0).length,
     construction: city.buildings.length,
@@ -573,12 +699,14 @@ export function recordHistory(state, city) {
 export function migrate(city, notes) {
   recountCity(city);
   const sentiment = citySentiment(city);
+  const attraction = cityAttraction(city);
+  const economy = cityEconomy(city);
   const labor = laborReport(city);
   const vacancy = city.housing - city.population;
   const jobsOpen = Math.max(0, Object.values(city.laborNeeded || {}).reduce((s, n) => s + n, 0) - labor.available);
 
-  if (vacancy > 0 && sentiment >= 55 && city.resources.food >= 4 && (jobsOpen > 0 || sentiment >= 70)) {
-    let arrive = sentiment >= 75 ? 4 : 2;
+  if (vacancy > 0 && attraction >= 55 && economy.foodPerCapita >= 0.2 && (jobsOpen > 0 || attraction >= 70)) {
+    let arrive = attraction >= 75 ? 4 : 2;
     arrive = Math.min(arrive, vacancy);
     let left = arrive;
     for (const house of city.buildings.filter((b) => b.type === "housing")) {
@@ -589,13 +717,13 @@ export function migrate(city, notes) {
       if (left <= 0) break;
     }
     const settled = arrive - left;
-    if (settled) notes.push(`${settled} newcomers settled in ${city.name}. Sentiment ${sentiment}, open jobs ${jobsOpen}.`);
+    if (settled) notes.push(`${settled} newcomers settled in ${city.name}. Attraction ${attraction}, food choices ${economy.foodChoices}, open jobs ${jobsOpen}.`);
   } else if (vacancy > 0) {
-    notes.push(`Newcomers stayed away from ${city.name}. Sentiment ${sentiment}. They want food, housing, fair taxes, wages, and work.`);
+    notes.push(`Newcomers stayed away from ${city.name}. Attraction ${attraction}. They want varied food, fair taxes, wages, and work.`);
   }
 
-  if (city.population > 0 && (sentiment <= 38 || city.resources.food <= 0 || (labor.unemployed > 6 && sentiment < 50))) {
-    let leave = sentiment <= 30 || city.resources.food <= 0 ? 3 : 1;
+  if (city.population > 0 && (attraction <= 38 || city.resources.food <= 0 || (labor.unemploymentRate >= 0.2 && attraction < 50) || taxDisgruntled(city))) {
+    let leave = attraction <= 30 || city.resources.food <= 0 ? 3 : 1;
     for (const house of city.buildings.filter((b) => b.type === "housing")) {
       const gone = Math.min(house.residents || 0, leave);
       house.residents -= gone;

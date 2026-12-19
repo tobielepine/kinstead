@@ -1,5 +1,6 @@
-import { BUILDINGS, DEFAULT_PLAYER_IDS, GODS, HOUSE_LEVELS, LABOR_CATS, MAX_PLAYERS, MIN_PLAYERS, PLAYERS, TAX_RATES, TECHS, WAGE_RATES, rosterFromIds } from "./data.js";
-import { tileArt } from "./art.js";
+import { BUILDINGS, COLS, DEFAULT_PLAYER_IDS, GODS, HOUSE_LEVELS, LABOR_CATS, MAX_PLAYERS, MIN_PLAYERS, PLAYERS, ROWS, TAX_RATES, TECHS, WAGE_RATES, WORLD_COLS, WORLD_ROWS, WORLD_TILES, rosterFromIds } from "./data.js";
+import { cityGroundSvg, tileArt, worldGroundSvg } from "./art.js";
+import { worldTerrainAt } from "./world.js";
 import { ADVISORS, advisorReport, graphSvg } from "./advisors.js";
 import {
   answerTrivia,
@@ -17,6 +18,7 @@ import {
   evolveHouseNow,
   familyTrade,
   fightCity,
+  marchToward,
   forecast,
   holdFestival,
   holdParty,
@@ -39,19 +41,21 @@ import {
 const TABS = [
   { id: "city", label: "City" },
   { id: "build", label: "Build" },
+  { id: "world", label: "World" },
   { id: "advise", label: "Advise" },
   { id: "family", label: "Family" },
   { id: "tools", label: "Tools" }
 ];
 
 const BUILD_GROUPS = [
-  { name: "Land, roads, housing", ids: ["clear", "road", "housing", "garden"] },
-  { name: "Food", ids: ["wheat", "olives", "granary", "market"] },
-  { name: "Industry", ids: ["claypit", "timberyard", "ironmine", "pottery", "furniture", "oilworks", "weaponsmith", "warehouse"] },
-  { name: "Water and safety", ids: ["well", "fountain", "prefecture", "engineer"] },
-  { name: "Gods and shows", ids: ["temple", "actor", "theater", "gladiator", "amphitheater"] },
-  { name: "Health and school", ids: ["barber", "baths", "clinic", "hospital", "school", "library"] },
-  { name: "City hall", ids: ["forum", "senate", "barracks"] }
+  { id: "land", name: "Land", hint: "Clear brush, roads, houses, gardens", ids: ["clear", "road", "housing", "garden"] },
+  { id: "food", name: "Food", hint: "Farms, vines, wharf, granary, market", ids: ["wheat", "olives", "vineyard", "wharf", "granary", "market"] },
+  { id: "industry", name: "Industry", hint: "Raw goods and workshops", ids: ["claypit", "timberyard", "ironmine", "pottery", "furniture", "oilworks", "wineworks", "artstudio", "ironworks", "weaponsmith", "warehouse"] },
+  { id: "forces", name: "Harbor and army", hint: "Docks, camels, stables, forts, navy", ids: ["dock", "caravan", "stables", "barracks", "fort", "navyyard"] },
+  { id: "safety", name: "Water and safety", hint: "Wells, fountains, watch, engineers", ids: ["well", "fountain", "prefecture", "engineer"] },
+  { id: "gods", name: "Gods and shows", hint: "Temples, actors, theaters", ids: ["temple", "actor", "theater", "gladiator", "amphitheater"] },
+  { id: "care", name: "Health and school", hint: "Baths, clinics, schools", ids: ["barber", "baths", "clinic", "hospital", "school", "library"] },
+  { id: "hall", name: "City hall", hint: "Forum and senate", ids: ["forum", "senate"] }
 ];
 
 export function createUi(root, api) {
@@ -67,11 +71,29 @@ export function createUi(root, api) {
     passDevice: false,
     godPick: "ceres",
     advisor: "overview",
-    setupIds: [...DEFAULT_PLAYER_IDS]
+    setupIds: [...DEFAULT_PLAYER_IDS],
+    camX: 28,
+    camY: 18,
+    worldCamX: 10,
+    worldCamY: 16,
+    worldTarget: "mom",
+    buildGroup: null,
+    tilePx: 36,
+    drag: null
   };
 
   function roster() {
     return rosterFromIds(api.state?.rosterIds || view.setupIds);
+  }
+
+  function centerWorldOnParty() {
+    const state = api.state;
+    if (!state?.world) return;
+    const player = state.rosterIds[state.turnIndex];
+    const party = state.world.parties[player];
+    if (!party) return;
+    view.worldCamX = Math.max(0, party.x - 4);
+    view.worldCamY = Math.max(0, party.y - 4);
   }
 
   function setState(next, message = "") {
@@ -156,13 +178,58 @@ export function createUi(root, api) {
     const others = roster().filter((p) => p.id !== player.id);
     if (!others.some((p) => p.id === view.familyTarget)) view.familyTarget = others[0].id;
     const r = city.resources;
-    const tiles = city.tiles
-      .map((tile) => {
-        const building = city.buildings.find((b) => b.x === tile.x && b.y === tile.y);
-        const selected = view.selected && view.selected.x === tile.x && view.selected.y === tile.y;
-        return `<button class="tile ${selected ? "selected" : ""}" data-tile="${tile.x},${tile.y}" aria-label="${building ? BUILDINGS[building.type].name : tile.bush ? "Bush" : tile.terrain}">${tileArt(tile, building)}</button>`;
-      })
-      .join("");
+    const wide = window.innerWidth >= 800;
+    const mapPx = Math.max(280, Math.min(window.innerWidth - 28, wide ? 620 : window.innerWidth - 28));
+    const mapPy = wide ? 480 : 300;
+    const visCols = Math.max(6, Math.floor(mapPx / view.tilePx));
+    const visRows = Math.max(6, Math.floor(mapPy / view.tilePx));
+    const worldView = view.tab === "world";
+    const cols = worldView ? WORLD_COLS : COLS;
+    const rows = worldView ? WORLD_ROWS : ROWS;
+    if (worldView) {
+      view.worldCamX = Math.max(0, Math.min(cols - visCols, view.worldCamX));
+      view.worldCamY = Math.max(0, Math.min(rows - visRows, view.worldCamY));
+    } else {
+      view.camX = Math.max(0, Math.min(cols - visCols, view.camX));
+      view.camY = Math.max(0, Math.min(rows - visRows, view.camY));
+    }
+    const camX = worldView ? view.worldCamX : view.camX;
+    const camY = worldView ? view.worldCamY : view.camY;
+    const byPos = new Map(city.buildings.map((b) => [`${b.x},${b.y}`, b]));
+    const tiles = [];
+    const routeTiles = new Set();
+    if (worldView && state.world) {
+      for (const route of state.world.routes || []) {
+        for (const [x, y] of route.path || []) routeTiles.add(`${x},${y}:${route.kind}`);
+      }
+    }
+    for (let y = camY; y < Math.min(rows, camY + visRows); y += 1) {
+      for (let x = camX; x < Math.min(cols, camX + visCols); x += 1) {
+        if (worldView) {
+          const site = (state.world?.sites || []).find((s) => s.x === x && s.y === y);
+          const party = Object.values(state.world?.parties || {}).find((p) => p.x === x && p.y === y);
+          const selected = view.selected && view.selected.x === x && view.selected.y === y;
+          const mark = site ? site.name : party ? `${party.ownerId} party` : worldTerrainAt(x, y);
+          const overlay = site
+            ? `<span class="world-mark" style="background:${PLAYERS.find((p) => p.id === site.ownerId)?.color || "#6b4c8a"}">${site.name.slice(0, 1)}</span>`
+            : party
+              ? `<span class="world-mark party">${party.ownerId.slice(0, 1).toUpperCase()}</span>`
+              : routeTiles.has(`${x},${y}:attack`) || routeTiles.has(`${x},${y}:trade`)
+                ? `<span class="route-mark"></span>`
+                : "";
+          tiles.push(`<button class="tile ${selected ? "selected" : ""}" style="width:${view.tilePx}px;height:${view.tilePx}px" data-world-tile="${x},${y}" aria-label="${mark}">${overlay}</button>`);
+        } else {
+          const tile = city.tiles[y * COLS + x];
+          const building = byPos.get(`${x},${y}`);
+          const selected = view.selected && view.selected.x === x && view.selected.y === y;
+          const ground = tile.bush ? "Brush" : tile.empty ? "Empty land" : tile.terrain === "water" ? (tile.waterKind === "sea" ? "Sea" : "River") : tile.terrain;
+          tiles.push(`<button class="tile ${selected ? "selected" : ""}" style="width:${view.tilePx}px;height:${view.tilePx}px" data-tile="${x},${y}" aria-label="${building ? BUILDINGS[building.type].name : ground}">${tileArt(tile, building)}</button>`);
+        }
+      }
+    }
+    const ground = worldView
+      ? worldGroundSvg(worldTerrainAt, camX, camY, visCols, visRows, view.tilePx, WORLD_COLS, WORLD_ROWS)
+      : cityGroundSvg(city, camX, camY, visCols, visRows, view.tilePx);
 
     root.innerHTML = `
       <main class="screen play">
@@ -198,9 +265,24 @@ export function createUi(root, api) {
         ${city.challenge ? `<div class="banner challenge"><b>${city.challenge.title}.</b> ${city.challenge.text}</div>` : ""}
         ${view.message ? `<div class="banner">${view.message}</div>` : ""}
         <div class="play-layout">
-          <div class="map-wrap"><div class="map">${tiles}</div></div>
+          <div class="map-wrap" id="map-view">
+            <div class="map-controls">
+              <button data-pan="-1,0">Left</button>
+              <button data-pan="1,0">Right</button>
+              <button data-pan="0,-1">Up</button>
+              <button data-pan="0,1">Down</button>
+              <button data-zoom="-1">Zoom out</button>
+              <button data-zoom="1">Zoom in</button>
+              <span>${worldView ? `${WORLD_COLS} × ${WORLD_ROWS} · ${WORLD_TILES} tiles` : `${COLS} × ${ROWS} · ${city.setting}`}</span>
+            </div>
+            <div class="map-stage">
+              ${ground}
+              <div class="map" style="grid-template-columns: repeat(${visCols}, ${view.tilePx}px)">${tiles.join("")}</div>
+            </div>
+          </div>
           <div class="sheet">${panelHtml(state, snap)}</div>
         </div>
+        ${view.tab === "build" ? constructDock(state) : ""}
         <button class="primary" data-act="end">End turn and pass device</button>
         <nav class="tabs">
           ${TABS.map((t) => `<button data-tab="${t.id}" class="${view.tab === t.id ? "active" : ""}">${t.label}</button>`).join("")}
@@ -211,34 +293,47 @@ export function createUi(root, api) {
     `;
   }
 
+  function constructDock(state) {
+    const buildings = Object.fromEntries(availableBuildings(state).map((b) => [b.id, b]));
+    const group = BUILD_GROUPS.find((g) => g.id === view.buildGroup);
+    const choices = group
+      ? group.ids.map((id) => {
+          if (id === "clear") {
+            return `<button class="construct-card ${view.buildType === "clear" ? "primary" : ""}" data-build="clear"><b>Clear brush</b><small>Open the land</small></button>`;
+          }
+          const b = buildings[id];
+          return `<button class="construct-card ${view.buildType === id ? "primary" : ""}" data-build="${id}" ${b.locked ? "disabled" : ""}>
+            <span class="construct-art">${tileArt({ terrain: "grass", bush: false, empty: true }, { type: id, level: 0 })}</span>
+            <b>${b.name}${b.locked ? " · locked" : ""}</b>
+            <small>${b.cost.coins || 0} coins</small>
+          </button>`;
+        }).join("")
+      : "";
+    return `
+      <section class="construct-dock" aria-label="Construction panel">
+        ${group ? `<div class="construct-sub">
+          <div class="construct-subhead">
+            <button data-group-back="1">Groups</button>
+            <b>${group.name}</b>
+          </div>
+          <div class="construct-choices">${choices}</div>
+        </div>` : `<p class="construct-hint">Tap a construction group</p>`}
+        <div class="construct-cats">
+          ${BUILD_GROUPS.map((g) => `<button class="construct-cat ${view.buildGroup === g.id ? "active" : ""}" data-group="${g.id}"><b>${g.name}</b><small>${g.hint}</small></button>`).join("")}
+        </div>
+      </section>
+    `;
+  }
+
   function panelHtml(state, snap) {
     const city = snap.city;
     const buildings = Object.fromEntries(availableBuildings(state).map((b) => [b.id, b]));
     if (view.tab === "build") {
+      const chosen = view.buildType === "clear" ? "Clear brush" : BUILDINGS[view.buildType]?.name || "Nothing";
       return `
-        <h2>Build in ${city.name}</h2>
-        <p class="muted">Roads are free actions. Houses and services need roads so walkers can reach them.</p>
-        ${BUILD_GROUPS.map(
-          (group) => `
-          <h3>${group.name}</h3>
-          <div class="stack">
-            ${group.ids
-              .map((id) => {
-                if (id === "clear") {
-                  return `<button class="build-btn ${view.buildType === "clear" ? "primary" : ""}" data-build="clear">
-                    <span>Clear land<br><small>Cut bush so roads and buildings can go here.</small></span>
-                    <span>1a</span>
-                  </button>`;
-                }
-                const b = buildings[id];
-                return `<button class="build-btn ${view.buildType === id ? "primary" : ""}" data-build="${id}" ${b.locked ? "disabled" : ""}>
-                  <span>${b.name}${b.locked ? " · locked" : ""}<br><small>${b.desc}</small></span>
-                  <span>${b.cost.coins || 0}c</span>
-                </button>`;
-              })
-              .join("")}
-          </div>`
-        ).join("")}
+        <h2>Construction</h2>
+        <p>Selected: <b>${chosen}</b></p>
+        <p class="muted">Use the construction panel. Tap a group, tap a choice, then tap the map. Brush must be cleared. Empty land is already open.</p>
       `;
     }
     if (view.tab === "advise") {
@@ -275,6 +370,24 @@ export function createUi(root, api) {
         </div>
       `;
     }
+    if (view.tab === "world") {
+      const targetId = view.worldTarget;
+      const site = (state.world?.sites || []).find((s) => s.id === targetId);
+      const party = state.world?.parties?.[snap.player.id];
+      const mom = state.cities.mom;
+      return `
+        <h2>World map</h2>
+        <p>${WORLD_TILES} tiles. Trade routes and attack routes connect the family cities and the empire.</p>
+        <p>Your party is at ${party ? `${party.x + 1}, ${party.y + 1}` : "home"}. This city is ${city.setting}.</p>
+        <div class="row">${(state.world?.sites || []).map((s) => `<button data-world-target="${s.id}" class="${view.worldTarget === s.id ? "primary" : ""}">${s.name}</button>`).join("")}</div>
+        <div class="stack" style="margin-top:10px">
+          <button class="primary" data-act="march">March toward ${site ? site.name : "the chosen city"}</button>
+          ${mom && snap.player.id !== "mom" ? `<button class="warn" data-act="march-mom">Go attack Mom</button>` : ""}
+          ${site && site.kind === "family" && site.ownerId !== snap.player.id ? `<button class="warn" data-act="fight">Attack ${site.name}</button>` : ""}
+        </div>
+        <p class="muted">Meet another player by marching onto the same stretch of road. Attack only after you arrive.</p>
+      `;
+    }
     if (view.tab === "family") {
       const target = state.cities[view.familyTarget];
       return `
@@ -286,6 +399,7 @@ export function createUi(root, api) {
           <button data-act="trade-pottery-wheat">Trade 2 pottery for 2 wheat</button>
           <button data-act="aid-wheat">Send 2 wheat</button>
           <button data-act="move-people">Move 2 people there</button>
+          <button data-act="march">March to ${target.name}</button>
           <button class="warn" data-act="fight">Fight ${target.name}</button>
           <button class="warn" data-act="conquer">Conquer ${target.name}</button>
           <button data-act="break">Break tribute</button>
@@ -439,12 +553,55 @@ export function createUi(root, api) {
     }
     if (btn.dataset.tab) {
       view.tab = btn.dataset.tab;
+      if (view.tab === "world") centerWorldOnParty();
+      render();
+      return;
+    }
+    if (btn.dataset.pan) {
+      const [dx, dy] = btn.dataset.pan.split(",").map(Number);
+      if (view.tab === "world") {
+        view.worldCamX += dx * 4;
+        view.worldCamY += dy * 4;
+      } else {
+        view.camX += dx * 4;
+        view.camY += dy * 4;
+      }
+      render();
+      return;
+    }
+    if (btn.dataset.zoom) {
+      view.tilePx = Math.max(22, Math.min(64, view.tilePx + Number(btn.dataset.zoom) * 6));
       render();
       return;
     }
     if (btn.dataset.tile) {
       const [x, y] = btn.dataset.tile.split(",").map(Number);
       onTile(x, y);
+      return;
+    }
+    if (btn.dataset.worldTile) {
+      const [x, y] = btn.dataset.worldTile.split(",").map(Number);
+      view.selected = { x, y };
+      const site = (api.state.world?.sites || []).find((s) => s.x === x && s.y === y);
+      if (site) view.worldTarget = site.id;
+      render();
+      return;
+    }
+    if (btn.dataset.worldTarget) {
+      view.worldTarget = btn.dataset.worldTarget;
+      view.familyTarget = api.state.cities[btn.dataset.worldTarget] ? btn.dataset.worldTarget : view.familyTarget;
+      render();
+      return;
+    }
+    if (btn.dataset.group) {
+      view.buildGroup = btn.dataset.group;
+      view.tab = "build";
+      render();
+      return;
+    }
+    if (btn.dataset.groupBack) {
+      view.buildGroup = null;
+      render();
       return;
     }
     if (btn.dataset.build) {
@@ -504,7 +661,9 @@ export function createUi(root, api) {
       "empire-buy-iron": () => empireBuy(state, view.empireTarget, "iron", 2),
       "aid-wheat": () => sendAid(state, target, "wheat"),
       "move-people": () => movePeople(state, target),
-      fight: () => fightCity(state, target),
+      march: () => marchToward(state, view.tab === "world" ? view.worldTarget : target),
+      "march-mom": () => marchToward(state, "mom"),
+      fight: () => fightCity(state, view.tab === "world" ? view.worldTarget : target),
       conquer: () => conquerCity(state, target),
       break: () => breakTribute(state),
       "cancel-trivia": () => cancelTrivia(state),
@@ -536,6 +695,48 @@ export function createUi(root, api) {
       if (result) act(result);
     }
   });
+
+  root.addEventListener("pointerdown", (event) => {
+    const wrap = event.target.closest("#map-view");
+    if (!wrap) return;
+    const worldView = view.tab === "world";
+    view.drag = {
+      x: event.clientX,
+      y: event.clientY,
+      camX: worldView ? view.worldCamX : view.camX,
+      camY: worldView ? view.worldCamY : view.camY,
+      worldView,
+      moved: false
+    };
+  });
+  root.addEventListener("pointermove", (event) => {
+    if (!view.drag) return;
+    const dx = event.clientX - view.drag.x;
+    const dy = event.clientY - view.drag.y;
+    if (Math.abs(dx) + Math.abs(dy) < 12) return;
+    view.drag.moved = true;
+    if (view.drag.worldView) {
+      view.worldCamX = view.drag.camX - Math.round(dx / view.tilePx);
+      view.worldCamY = view.drag.camY - Math.round(dy / view.tilePx);
+    } else {
+      view.camX = view.drag.camX - Math.round(dx / view.tilePx);
+      view.camY = view.drag.camY - Math.round(dy / view.tilePx);
+    }
+    render();
+  });
+  root.addEventListener("pointerup", () => {
+    view.drag = null;
+  });
+  root.addEventListener(
+    "wheel",
+    (event) => {
+      if (!event.target.closest("#map-view")) return;
+      event.preventDefault();
+      view.tilePx = Math.max(22, Math.min(64, view.tilePx + (event.deltaY < 0 ? 4 : -4)));
+      render();
+    },
+    { passive: false }
+  );
 
   render();
   return { render, view };
