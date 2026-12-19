@@ -33,7 +33,8 @@ javac -encoding UTF-8 --release 8 \
   -classpath "$ANDROID_JAR" \
   -d "$OUT/classes" \
   "$OUT/gen/com/kinstead/family/R.java" \
-  "$ROOT/android/app/src/main/java/com/kinstead/family/MainActivity.java"
+  "$ROOT/android/app/src/main/java/com/kinstead/family/MainActivity.java" \
+  "$ROOT/android/app/src/main/java/com/kinstead/family/KinsteadWifi.java"
 
 "$BUILD_TOOLS/d8" --min-api 24 --lib "$ANDROID_JAR" --output "$OUT" $(find "$OUT/classes" -name '*.class')
 (

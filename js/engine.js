@@ -76,7 +76,11 @@ function siteAt(x, y) {
 }
 
 function currentPlayerDef(state) {
-  return rosterOf(state)[state.turnIndex];
+  const roster = rosterOf(state);
+  if (state?.localPlayerId) {
+    return roster.find((player) => player.id === state.localPlayerId) || roster[0];
+  }
+  return roster[state.turnIndex];
 }
 
 function cityOf(state, ownerId = currentPlayerDef(state).id) {
@@ -274,6 +278,8 @@ export function createNewGame(selected = DEFAULT_PLAYER_IDS, cityPicks = {}, opt
     })),
     pendingTrivia: null,
     triviaRetried: false,
+    localPlayerId: options.localPlayerId || null,
+    wifi: options.wifi || null,
     sensors: defaultSensors(),
     log: [
       {
@@ -282,6 +288,78 @@ export function createNewGame(selected = DEFAULT_PLAYER_IDS, cityPicks = {}, opt
       }
     ]
   };
+}
+
+export function createLocalGame(player, cityId, options = {}) {
+  const local = { id: player.id || "p1", name: player.name, human: true };
+  const opponents = Math.max(1, Math.min(MAX_PLAYERS - 1, options.opponents ?? 3));
+  const roster = [local];
+  const picks = { [local.id]: cityId };
+  const used = new Set([cityId]);
+  for (let i = 0; i < opponents; i += 1) {
+    const id = `cpu${i + 1}`;
+    const city = FOUNDING_CITIES.find((entry) => !used.has(entry.id));
+    used.add(city.id);
+    roster.push({ id, name: `Game ${city.name}`, computer: true });
+    picks[id] = city.id;
+  }
+  return createNewGame(roster, picks, { ...options, localPlayerId: local.id });
+}
+
+function openTile(city, wantFertile = false) {
+  return city.tiles.find((tile) => {
+    if (tile.terrain === "water" || tile.terrain === "hill") return false;
+    if (wantFertile && tile.terrain !== "fertile") return false;
+    if (city.buildings.some((building) => building.x === tile.x && building.y === tile.y)) return false;
+    return true;
+  });
+}
+
+export function playComputerCities(state) {
+  let next = clone(state);
+  const localId = next.localPlayerId;
+  for (const player of rosterOf(next)) {
+    if (!player.computer) continue;
+    next.localPlayerId = player.id;
+    next.turnIndex = next.rosterIds.indexOf(player.id);
+    next.actionsLeft = ACTIONS_PER_TURN;
+    let city = next.cities[player.id];
+    const bush = city.tiles.find((tile) => tile.bush && tile.terrain !== "water" && tile.terrain !== "hill");
+    if (bush) next = clearLand(next, bush.x, bush.y).state || next;
+    city = next.cities[player.id];
+    const roadSpot = openTile(city);
+    if (roadSpot) next = placeBuilding(next, "road", roadSpot.x, roadSpot.y).state || next;
+    city = next.cities[player.id];
+    const houseSpot = openTile(city);
+    if (houseSpot && next.actionsLeft > 0) {
+      if (city.tiles[houseSpot.y * COLS + houseSpot.x].bush) {
+        next = clearLand(next, houseSpot.x, houseSpot.y).state || next;
+      }
+      next = placeBuilding(next, "housing", houseSpot.x, houseSpot.y).state || next;
+    }
+  }
+  next.localPlayerId = localId;
+  next.turnIndex = Math.max(0, next.rosterIds.indexOf(localId));
+  next.actionsLeft = ACTIONS_PER_TURN;
+  return next;
+}
+
+export function adoptWifiPlayer(state, remote) {
+  const next = clone(state);
+  const slot = rosterOf(next).find((player) => player.computer);
+  if (!slot || !remote?.name) return state;
+  const name = remote.name;
+  slot.name = name;
+  slot.computer = false;
+  slot.human = true;
+  slot.cityName = remote.cityName || slot.cityName;
+  if (remote.cityId && next.cities[slot.id]) {
+    next.cityPicks[slot.id] = remote.cityId;
+  }
+  next.wifi = { ...(next.wifi || {}), peers: [...((next.wifi && next.wifi.peers) || []), { id: slot.id, name }] };
+  log(next, `${name} joined on the same private Wi-Fi.`);
+  bump(next, cityOf(next));
+  return next;
 }
 
 export function clearLand(state, x, y) {
@@ -1176,7 +1254,7 @@ export function forecast(state) {
 }
 
 export function endTurn(state) {
-  const next = clone(state);
+  let next = clone(state);
   if (next.pendingTrivia) return { ok: false, reason: "Finish or close the question first.", state };
   const player = currentPlayerDef(next);
   const city = cityOf(next);
@@ -1193,9 +1271,32 @@ export function endTurn(state) {
   next.pendingTrivia = null;
   next.triviaRetried = false;
   const roster = rosterOf(next);
+  const seasonNotes = [];
+  if (next.localPlayerId) {
+    next = playComputerCities(next);
+    next.season += 1;
+    next.actionsLeft = ACTIONS_PER_TURN;
+    seasonNotes.push(`Season ${next.season} begins.`);
+    for (const p of rosterOf(next)) {
+      const c = next.cities[p.id];
+      c.seasonsSinceChallenge += 1;
+      const result = resolveChallenge(next, c);
+      if (result) {
+        c.lastChallengeResult = result;
+        seasonNotes.push(result.text);
+      }
+      if (!next.sandbox && !c.challenge && c.seasonsSinceChallenge >= 2) {
+        startChallenge(next, c);
+        c.seasonsSinceChallenge = 0;
+      }
+    }
+    tickEmpire(next);
+    seasonNotes.push("Empire cities restocked their markets.");
+    bump(next, next.cities[next.localPlayerId]);
+    return { ok: true, state: next, notes, seasonNotes, nextPlayer: currentPlayerDef(next) };
+  }
   next.turnIndex = (next.turnIndex + 1) % roster.length;
   next.actionsLeft = ACTIONS_PER_TURN;
-  const seasonNotes = [];
   if (next.turnIndex === 0) {
     next.season += 1;
     seasonNotes.push(`Season ${next.season} begins.`);

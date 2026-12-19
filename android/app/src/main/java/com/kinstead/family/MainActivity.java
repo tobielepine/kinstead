@@ -17,12 +17,15 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         webView = new WebView(this);
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setMediaPlaybackRequiresUserGesture(true);
         webView.setWebViewClient(new AssetClient());
+        webView.addJavascriptInterface(new KinsteadWifi(this), "KinsteadNet");
         setContentView(webView);
         webView.loadUrl("https://kinstead.local/index.html");
     }

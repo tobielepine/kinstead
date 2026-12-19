@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clearLand, createNewGame, endTurn, placeBuilding, setTaxRate } from "../js/engine.js";
-import { COLS, HOUSE_LEVELS, PLAYERS } from "../js/data.js";
+import { clearLand, createLocalGame, createNewGame, endTurn, placeBuilding, setTaxRate } from "../js/engine.js";
+import { COLS, HOUSE_LEVELS, PLAYERS, isPrivateWifiAddress } from "../js/data.js";
 
 function fertileNear(state, x, y) {
   const tiles = state.cities.brother.tiles;
@@ -27,6 +27,24 @@ test("family roster supports up to 10 separate cities", () => {
   assert.equal(placed.ok, true);
   assert.equal(placed.state.cities.brother.buildings.length, 1);
   assert.equal(placed.state.cities.niece.buildings.length, 0);
+});
+
+test("private wifi addresses are the only join addresses", () => {
+  assert.equal(isPrivateWifiAddress("192.168.1.20"), true);
+  assert.equal(isPrivateWifiAddress("10.0.0.8"), true);
+  assert.equal(isPrivateWifiAddress("8.8.8.8"), false);
+});
+
+test("one phone starts a local player against the game", () => {
+  const state = createLocalGame({ id: "p1", name: "Ada" }, "lugdunum");
+  assert.equal(state.localPlayerId, "p1");
+  assert.equal(state.roster[0].name, "Ada");
+  assert.equal(state.cities.p1.name, "Lugdunum");
+  assert.ok(state.roster.some((player) => player.computer));
+  const ended = endTurn(state);
+  assert.equal(ended.ok, true);
+  assert.equal(ended.state.localPlayerId, "p1");
+  assert.equal(ended.state.season, 2);
 });
 
 test("players keep the names entered at the start", () => {

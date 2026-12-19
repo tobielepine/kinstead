@@ -213,9 +213,23 @@ export function makeNamedRoster(entries) {
       id: entry?.id || `p${index + 1}`,
       name,
       cityName: cityNameFor(name),
-      templateId: template.id
+      templateId: template.id,
+      computer: Boolean(entry?.computer),
+      human: entry?.computer ? false : entry?.human !== false
     };
   });
+}
+
+export function isPrivateWifiAddress(value) {
+  const host = String(value || "").trim().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host === "127.0.0.1") return true;
+  const parts = host.split(".").map((part) => Number(part));
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+  if (parts[0] === 10) return true;
+  if (parts[0] === 192 && parts[1] === 168) return true;
+  if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+  if (parts[0] === 169 && parts[1] === 254) return true;
+  return false;
 }
 
 export function rosterFromState(state) {

@@ -3,6 +3,7 @@ import { cityGroundSvg, tileArt, worldGroundSvg } from "./art.js";
 import { paintCity, tileFromCanvas } from "./viewmap.js";
 import { worldTerrainAt } from "./world.js";
 import { ADVISORS, advisorReport, graphSvg } from "./advisors.js";
+import { joinWifiGame, onPrivateWifi, pullWifiState, pushWifiState, scanWifiGames, startWifiHost, takeWifiJoin, wifiAvailable } from "./wifi.js";
 import {
   answerTrivia,
   availableBuildings,
@@ -17,6 +18,7 @@ import {
   empireSell,
   endTurn,
   evolveHouseNow,
+  adoptWifiPlayer,
   familyTrade,
   fightCity,
   raidCity,
@@ -85,11 +87,11 @@ export function createUi(root, api) {
     passDevice: false,
     godPick: "ceres",
     advisor: "overview",
-    setupPlayers: [
-      { id: "p1", name: "" },
-      { id: "p2", name: "" }
-    ],
-    setupPicks: { p1: "lugdunum", p2: "genoa" },
+    setupPlayers: [{ id: "p1", name: "" }],
+    setupPicks: { p1: "lugdunum" },
+    wifiGames: [],
+    wifiHost: "",
+    wifiRole: "",
     camX: 32,
     camY: 14,
     worldCamX: 10,
@@ -117,8 +119,11 @@ export function createUi(root, api) {
   }
 
   function setupReady() {
-    const names = view.setupPlayers.map((player) => cleanPlayerName(player.name));
-    return names.length >= MIN_PLAYERS && names.length <= MAX_PLAYERS && names.every(Boolean) && new Set(names.map((name) => name.toLowerCase())).size === names.length;
+    return Boolean(cleanPlayerName(view.setupPlayers[0]?.name));
+  }
+
+  function localPlayer() {
+    return { id: "p1", name: cleanPlayerName(view.setupPlayers[0]?.name) };
   }
 
   function nextSetupCity(taken) {
@@ -157,8 +162,8 @@ export function createUi(root, api) {
       <main class="screen">
         <section class="hero">
           <h1>Kinstead</h1>
-          <p>Up to 10 family cities. Each player clears bush, lays roads, and raises a Caesar-style city of houses, factories, plaza, gardens, and civic buildings.</p>
-          <p>Play together on this device. Family only. No public matchmaking, no public chat, no stranger play.</p>
+          <p>Each phone is one player. Clear bush, lay roads, and raise a city of houses, workshops, and civic buildings.</p>
+          <p>Play against the game when you are alone. Play against family phones when they are on the same private Wi-Fi.</p>
         </section>
         <div class="stack">
           <button class="primary" data-act="setup">New family game</button>
@@ -166,7 +171,7 @@ export function createUi(root, api) {
           <button data-act="help">How to play</button>
         </div>
         <section class="card" style="padding:14px">
-          <p><b>Same Wi-Fi play is next.</b> It will stay on the private family network only. This version is pass-and-play. Sensors stay off.</p>
+          <p><b>Same private Wi-Fi is the join rule.</b> No public matchmaking. Sensors stay off.</p>
         </section>
       </main>
     `;
@@ -176,26 +181,25 @@ export function createUi(root, api) {
     root.innerHTML = `
       <main class="screen">
         <section class="hero">
-          <h1>Who is playing?</h1>
-          <p>Enter a name for each player, then choose that player's city. ${MIN_PLAYERS} to ${MAX_PLAYERS} players.</p>
+          <h1>Your player</h1>
+          <p>This phone is one player. Enter your name, then choose your city.</p>
         </section>
-        ${view.setupPlayers.map((player, index) => {
-          const pick = view.setupPicks[player.id];
-          return `<section class="card player-card">
-            <label>Player ${index + 1} name
-              <input class="name-entry" data-name="${player.id}" maxlength="18" value="${escapeHtml(player.name)}" placeholder="Enter a name" autocomplete="off" />
-            </label>
-            <p class="muted">Choose a city</p>
-            <div class="row">${FOUNDING_CITIES.map((city) => {
-              const taken = view.setupPlayers.some((other) => other.id !== player.id && view.setupPicks[other.id] === city.id);
-              return `<button data-pick="${player.id}:${city.id}" class="${pick === city.id ? "primary" : ""}" ${taken ? "disabled" : ""}>${city.name} · ${city.setting}</button>`;
-            }).join("")}</div>
-            ${view.setupPlayers.length > MIN_PLAYERS ? `<button data-remove="${player.id}">Remove player</button>` : ""}
-          </section>`;
-        }).join("")}
-        <button data-act="add-player" ${view.setupPlayers.length >= MAX_PLAYERS ? "disabled" : ""}>Add player</button>
+        <section class="card player-card">
+          <label>Your name
+            <input class="name-entry" data-name="p1" maxlength="18" value="${escapeHtml(view.setupPlayers[0].name)}" placeholder="Enter a name" autocomplete="off" autocapitalize="words" enterkeyhint="done" inputmode="text" />
+          </label>
+          <p class="muted">Choose a city</p>
+          <div class="row">${FOUNDING_CITIES.map((city) => {
+            const pick = view.setupPicks.p1;
+            return `<button data-pick="p1:${city.id}" class="${pick === city.id ? "primary" : ""}">${city.name} · ${city.setting}</button>`;
+          }).join("")}</div>
+        </section>
         <button data-act="sandbox" class="${view.sandbox ? "primary" : ""}">${view.sandbox ? "Sandbox on" : "Sandbox off"}</button>
-        <button class="primary" data-act="new" ${setupReady() ? "" : "disabled"}>Start ${view.setupPlayers.length} cities</button>
+        <button class="primary" data-act="new" ${setupReady() ? "" : "disabled"}>Play against the game</button>
+        <button data-act="host-wifi" ${setupReady() ? "" : "disabled"}>Host on this Wi-Fi</button>
+        <button data-act="scan-wifi" ${setupReady() ? "" : "disabled"}>Find games on this Wi-Fi</button>
+        ${view.wifiGames.map((game) => `<button data-join="${escapeHtml(game.host)}">${escapeHtml(game.name || "Family game")} · ${escapeHtml(game.host)}</button>`).join("")}
+        <p class="muted">${wifiAvailable() ? (onPrivateWifi() ? "Private Wi-Fi is ready." : "Connect to the same private Wi-Fi to join another phone.") : "Wi-Fi join is available in the Android app. This screen can still play against the game."}</p>
         <button data-act="title">Back</button>
       </main>
     `;
@@ -578,6 +582,7 @@ export function createUi(root, api) {
   }
 
   function render() {
+    if (nameFieldFocused()) return;
     if (view.screen === "title") renderTitle();
     else if (view.screen === "setup") renderSetup();
     else if (view.screen === "help") renderHelp();
@@ -672,37 +677,55 @@ export function createUi(root, api) {
       render();
       return;
     }
-    if (btn.dataset.remove) {
-      const id = btn.dataset.remove;
-      if (view.setupPlayers.length > MIN_PLAYERS) {
-        view.setupPlayers = view.setupPlayers.filter((player) => player.id !== id);
-        delete view.setupPicks[id];
-      }
-      render();
-      return;
-    }
-    if (btn.dataset.act === "add-player") {
-      if (view.setupPlayers.length < MAX_PLAYERS) {
-        const id = `p${Date.now().toString(36)}${view.setupPlayers.length}`;
-        const taken = new Set(Object.values(view.setupPicks));
-        view.setupPlayers = [...view.setupPlayers, { id, name: "" }];
-        view.setupPicks[id] = nextSetupCity(taken);
-      }
-      render();
-      return;
-    }
-    if (btn.dataset.act === "new") {
+    if (btn.dataset.act === "new" || btn.dataset.act === "host-wifi") {
       if (!setupReady()) {
-        view.message = "Enter a different name for each player.";
+        view.message = "Enter your name.";
         render();
         return;
       }
-      api.newGame(view.setupPlayers.map((player) => ({ id: player.id, name: cleanPlayerName(player.name) })), view.setupPicks, { sandbox: view.sandbox });
+      const player = localPlayer();
+      api.newLocalGame(player, view.setupPicks.p1, { sandbox: view.sandbox });
       view.screen = "play";
       view.tab = "city";
       view.buildType = "clear";
       view.empireTarget = api.state.empire?.[0]?.id || "";
-      view.message = `${roster()[0].name} begins in ${api.state.cities[roster()[0].id].name}. Clear bush first.`;
+      view.familyTarget = api.state.rosterIds.find((id) => id !== player.id) || "";
+      if (btn.dataset.act === "host-wifi") {
+        const hosted = startWifiHost({ name: player.name, cityId: view.setupPicks.p1 });
+        view.wifiRole = hosted.ok ? "host" : "";
+        view.message = hosted.ok ? `Hosting on ${hosted.address}. Other phones on this private Wi-Fi can join.` : hosted.reason;
+        if (hosted.ok) pushWifiState(api.state);
+      } else {
+        view.wifiRole = "";
+        view.message = `${player.name} begins in ${api.state.cities[player.id].name}. Other cities are played by the game until a family phone joins.`;
+      }
+      render();
+      return;
+    }
+    if (btn.dataset.act === "scan-wifi") {
+      view.wifiGames = scanWifiGames();
+      view.message = view.wifiGames.length ? "" : "No family game found on this private Wi-Fi.";
+      render();
+      return;
+    }
+    if (btn.dataset.join) {
+      const joined = joinWifiGame(btn.dataset.join, { name: localPlayer().name, cityId: view.setupPicks.p1 });
+      if (!joined.ok) {
+        view.message = joined.reason;
+        render();
+        return;
+      }
+      const remote = pullWifiState();
+      if (remote) {
+        api.replaceState(remote);
+        const mine = rosterFromState(api.state).find((player) => player.name === localPlayer().name && !player.computer);
+        if (mine) api.state.localPlayerId = mine.id;
+      }
+      view.wifiRole = "join";
+      view.wifiHost = btn.dataset.join;
+      view.screen = "play";
+      view.tab = "city";
+      view.message = "Joined the family game on this private Wi-Fi.";
       render();
       return;
     }
@@ -864,9 +887,10 @@ export function createUi(root, api) {
         }
         api.state = result.state;
         api.save();
-        view.passDevice = true;
-        view.message = result.notes[0] || "";
+        view.passDevice = !api.state.localPlayerId;
+        view.message = result.seasonNotes?.[0] || result.notes[0] || "";
         view.selected = null;
+        if (view.wifiRole === "host") pushWifiState(api.state);
         render();
         return null;
       },
@@ -911,6 +935,9 @@ export function createUi(root, api) {
     player.name = field.value;
     const start = root.querySelector("[data-act=new]");
     if (start) start.disabled = !setupReady();
+    root.querySelectorAll("[data-act=host-wifi], [data-act=scan-wifi]").forEach((button) => {
+      button.disabled = !setupReady();
+    });
   });
 
   root.addEventListener("pointerdown", (event) => {
@@ -976,11 +1003,42 @@ export function createUi(root, api) {
   root.addEventListener("pointerup", endPointer);
   root.addEventListener("pointercancel", endPointer);
 
+  function nameFieldFocused() {
+    const active = document.activeElement;
+    return view.screen === "setup" && Boolean(active?.matches?.("[data-name]"));
+  }
+
   window.addEventListener("resize", () => {
+    if (nameFieldFocused()) return;
     view.mapW = 0;
     view.mapH = 0;
     render();
   });
+
+  setInterval(() => {
+    if (!api.state || view.screen !== "play") return;
+    if (view.wifiRole === "host") {
+      const join = takeWifiJoin();
+      if (join?.name) {
+        api.state = adoptWifiPlayer(api.state, join);
+        api.save();
+        pushWifiState(api.state);
+        view.message = `${join.name} joined on this private Wi-Fi.`;
+        render();
+        return;
+      }
+      pushWifiState(api.state);
+    }
+    if (view.wifiRole === "join") {
+      const remote = pullWifiState();
+      if (remote && remote.revision !== api.state.revision) {
+        const localId = api.state.localPlayerId;
+        api.replaceState(remote);
+        api.state.localPlayerId = localId;
+        render();
+      }
+    }
+  }, 1200);
 
   render();
   return { render, view };

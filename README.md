@@ -1,6 +1,6 @@
 # Kinstead
 
-A family-only city game for phones and tablets. Up to 10 family members each run **their own Caesar-style city**. They can compete, trade, fight, conquer, and move people or goods. There is no public matchmaking, public chat, or stranger play. Same-Wi-Fi multiplayer is the next networking goal and will stay on a private family network only.
+A family-only city game for phones and tablets. Each phone is one player with their own city. Play against the game when alone, or against family phones on the same private Wi-Fi. There is no public matchmaking, public chat, or stranger play.
 
 ## Run
 
@@ -14,7 +14,7 @@ Then open [http://127.0.0.1:4173](http://127.0.0.1:4173) on this computer, or `h
 
 ## How to play
 
-1. Start a new family game. Enter a name for each player, up to 10, then choose that player's city.
+1. Enter your name and choose your city. This phone is one player. Play against the game, or host and join on the same private Wi-Fi.
 2. Clear bush so the land can be built on. Some land starts empty. Cities can sit on a river, by the sea, or inland.
 3. Open Build and use the construction panel: tap a group, then a building, then the map.
 4. Lay roads. Roads cost coins but no action, and they clear the tile.
