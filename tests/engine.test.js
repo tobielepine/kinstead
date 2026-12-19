@@ -29,6 +29,21 @@ test("family roster supports up to 10 separate cities", () => {
   assert.equal(placed.state.cities.niece.buildings.length, 0);
 });
 
+test("players keep the names entered at the start", () => {
+  const state = createNewGame(
+    [
+      { id: "p1", name: "Ada" },
+      { id: "p2", name: "Leo" },
+      { id: "p3", name: "Mina" }
+    ],
+    { p1: "lugdunum", p2: "genoa", p3: "capua" }
+  );
+  assert.deepEqual(state.roster.map((player) => player.name), ["Ada", "Leo", "Mina"]);
+  assert.equal(state.cities.p1.name, "Lugdunum");
+  assert.equal(state.cities.p2.name, "Genoa");
+  assert.equal(state.rosterIds.length, 3);
+});
+
 test("bush must be cleared before housing", () => {
   let state = createNewGame();
   const blocked = placeBuilding(state, "housing", 1, 0);

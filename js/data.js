@@ -192,6 +192,37 @@ export function rosterFromIds(ids) {
   return list.map((id) => playerById(id)).filter(Boolean);
 }
 
+export function cleanPlayerName(value) {
+  return String(value || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 18);
+}
+
+export function cityNameFor(playerName) {
+  const name = cleanPlayerName(playerName) || "Player";
+  return /s$/i.test(name) ? `${name}' City` : `${name}'s City`;
+}
+
+export function makeNamedRoster(entries) {
+  return (entries || []).slice(0, MAX_PLAYERS).map((entry, index) => {
+    const template = PLAYERS[index % PLAYERS.length];
+    const name = cleanPlayerName(entry?.name) || `Player ${index + 1}`;
+    return {
+      ...template,
+      id: entry?.id || `p${index + 1}`,
+      name,
+      cityName: cityNameFor(name),
+      templateId: template.id
+    };
+  });
+}
+
+export function rosterFromState(state) {
+  if (state?.roster?.length) return state.roster;
+  return rosterFromIds(state?.rosterIds);
+}
+
 export const GODS = [
   { id: "jupiter", name: "Jupiter", domain: "Favour and order" },
   { id: "mars", name: "Mars", domain: "Army" },

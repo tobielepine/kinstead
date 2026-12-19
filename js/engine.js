@@ -15,8 +15,10 @@ import {
   ROWS,
   assignCityPicks,
   foundingCityById,
+  makeNamedRoster,
   playerById,
   rosterFromIds,
+  rosterFromState,
   SITES,
   TAX_RATES,
   TECHS,
@@ -49,11 +51,20 @@ function clone(value) {
 }
 
 export function rosterOf(state) {
-  return rosterFromIds(state?.rosterIds);
+  return rosterFromState(state);
 }
 
-function playerDef(id) {
-  return playerById(id);
+function playerDef(state, id) {
+  return rosterOf(state).find((player) => player.id === id) || playerById(id);
+}
+
+function toolLevelOf(state, ownerId = currentPlayerDef(state)?.id) {
+  return state.players?.[ownerId]?.toolLevel || 0;
+}
+
+function currentHasRole(state, role, minLevel = 1) {
+  const player = currentPlayerDef(state);
+  return player?.role === role && toolLevelOf(state, player.id) >= minLevel;
 }
 
 function techById(id) {
@@ -93,7 +104,7 @@ function pay(city, cost) {
 export function buildingCost(state, type) {
   const def = BUILDINGS[type];
   const cost = { coins: 0, timber: 0, ...(def.cost || {}) };
-  if (state.players.sister.toolLevel >= 2 && currentPlayerDef(state).id === "sister") {
+  if (currentHasRole(state, "Builder", 2)) {
     cost.coins = Math.max(0, (cost.coins || 0) - 2);
   }
   return cost;
@@ -215,18 +226,21 @@ function createCity(player, founding) {
   };
 }
 
-export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS, cityPicks = {}, options = {}) {
-  const rosterIds = [...new Set(selectedIds)].filter((id) => playerById(id)).slice(0, MAX_PLAYERS);
+export function createNewGame(selected = DEFAULT_PLAYER_IDS, cityPicks = {}, options = {}) {
+  const named = Array.isArray(selected) && selected.some((item) => item && typeof item === "object");
+  const roster = named
+    ? makeNamedRoster(selected)
+    : rosterFromIds([...new Set(selected)].filter((id) => playerById(id)).slice(0, MAX_PLAYERS));
+  const rosterIds = roster.map((player) => player.id);
   if (rosterIds.length < MIN_PLAYERS) {
     throw new Error("A family game needs at least 2 players.");
   }
   const picks = assignCityPicks(rosterIds, cityPicks);
   const players = {};
   const cities = {};
-  const world = createWorld(rosterIds, picks);
-  for (const id of rosterIds) {
-    const p = playerById(id);
-    const founding = foundingCityById(picks[id]);
+  const world = createWorld(rosterIds, picks, roster);
+  for (const p of roster) {
+    const founding = foundingCityById(picks[p.id]);
     players[p.id] = { id: p.id, toolLevel: 1, builds: 0, discoveries: 0, contestsWon: 0, triviaRight: 0 };
     cities[p.id] = createCity(p, founding);
     recordHistory({ season: 1 }, cities[p.id]);
@@ -235,6 +249,7 @@ export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS, cityPicks = {}, 
     globalThis.crypto?.randomUUID?.() || `family-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   return {
     familyId,
+    roster,
     rosterIds,
     cityPicks: picks,
     sandbox: Boolean(options.sandbox),
@@ -319,7 +334,7 @@ export function contestStrength(state, ownerId) {
   if ((city.resources.ships || 0) >= 1) strength += 1;
   if ((city.resources.ironware || 0) >= 2) strength += 1;
   if (city.gods.mars >= 70) strength += 1;
-  if (ownerId === "brother") strength += player.toolLevel;
+  if (rosterOf(state).find((entry) => entry.id === ownerId)?.role === "Explorer") strength += player.toolLevel;
   if (city.health < 4) strength -= 1;
   if ((city.crime || 0) >= 5) strength -= 1;
   return Math.max(1, strength);
@@ -390,8 +405,8 @@ export function evolveHouseNow(state, x, y) {
   const next = clone(state);
   const player = currentPlayerDef(next);
   const city = cityOf(next);
-  if (player.id !== "sister" || next.players.sister.toolLevel < 3) {
-    return { ok: false, reason: "Sister needs the hand crane to hurry a house.", state };
+  if (!currentHasRole(next, "Builder", 3)) {
+    return { ok: false, reason: `${player.name} needs the hand crane to hurry a house.`, state };
   }
   const house = buildingAt(city, x, y);
   if (!house || house.type !== "housing") return { ok: false, reason: "Choose a house.", state };
@@ -399,7 +414,7 @@ export function evolveHouseNow(state, x, y) {
   house.level = (house.level || 0) + 1;
   recountCity(city);
   next.actionsLeft -= 1;
-  log(next, `Sister hurried a house in ${city.name} to ${HOUSE_LEVELS[house.level].name}.`);
+  log(next, `${player.name} hurried a house in ${city.name} to ${HOUSE_LEVELS[house.level].name}.`);
   bump(next, city);
   return { ok: true, state: next };
 }
@@ -408,8 +423,8 @@ export function moveBuilding(state, fromX, fromY, toX, toY) {
   const next = clone(state);
   const player = currentPlayerDef(next);
   const city = cityOf(next);
-  if (player.id !== "brother" || next.players.brother.toolLevel < 3) {
-    return { ok: false, reason: "Brother needs the survey kit to move a building.", state };
+  if (!currentHasRole(next, "Explorer", 3)) {
+    return { ok: false, reason: `${player.name} needs the survey kit to move a building.`, state };
   }
   if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
   const building = buildingAt(city, fromX, fromY);
@@ -421,7 +436,7 @@ export function moveBuilding(state, fromX, fromY, toX, toY) {
   building.x = toX;
   building.y = toY;
   next.actionsLeft -= 1;
-  log(next, `Brother moved a ${BUILDINGS[building.type].name.toLowerCase()} in ${city.name}.`);
+  log(next, `${player.name} moved a ${BUILDINGS[building.type].name.toLowerCase()} in ${city.name}.`);
   bump(next, city);
   return { ok: true, state: next };
 }
@@ -435,11 +450,11 @@ function pickTrivia(city) {
 function presentTrivia(state, city, trivia, meta) {
   const school = city.buildings.some((b) => b.type === "school" || b.type === "library");
   let hideIndex = null;
-  if ((currentPlayerDef(state).id === "grandma" && state.players.grandma.toolLevel >= 2) || school) {
+  if (currentHasRole(state, "Scholar", 2) || school) {
     const wrong = trivia.answers.map((_, i) => i).filter((i) => i !== trivia.correct);
     hideIndex = wrong[Math.floor(Math.random() * wrong.length)];
   }
-  const spyglass = currentPlayerDef(state).id === "brother" && state.players.brother.toolLevel >= 2;
+  const spyglass = currentHasRole(state, "Explorer", 2);
   return {
     triviaId: trivia.id,
     question: trivia.q,
@@ -473,7 +488,7 @@ export function startExplore(state, x, y) {
     x,
     y,
     techId: site.techId,
-    siteHint: player.id === "brother" && next.players.brother.toolLevel >= 2 ? site.hint : null
+    siteHint: currentHasRole(next, "Explorer", 2) ? site.hint : null
   });
   next.triviaRetried = false;
   bump(next, city);
@@ -501,7 +516,7 @@ export function answerTrivia(state, choiceIndex) {
   const player = currentPlayerDef(next);
   const city = cityOf(next);
   if (choiceIndex !== trivia.correct) {
-    const canRetry = player.id === "grandma" && next.players.grandma.toolLevel >= 3 && !next.triviaRetried;
+    const canRetry = currentHasRole(next, "Scholar", 3) && !next.triviaRetried;
     if (canRetry) {
       next.triviaRetried = true;
       bump(next, city);
@@ -773,7 +788,7 @@ export function buyFood(state) {
 }
 
 function tradeFee(state) {
-  return currentPlayerDef(state).id === "mom" && state.players.mom.toolLevel >= 2 ? 0 : 1;
+  return currentHasRole(state, "Steward", 2) ? 0 : 1;
 }
 
 export function familyTrade(state, targetId, give, take) {
@@ -1004,7 +1019,7 @@ export function marchToward(state, targetId) {
   const met = partiesNear(next.world, party.x, party.y, player.id);
   const notes = [`${player.name} marched toward ${goal.name}.`];
   for (const other of met) {
-    const otherName = playerById(other.ownerId)?.name || other.ownerId;
+    const otherName = playerDef(next, other.ownerId)?.name || other.ownerId;
     notes.push(`${player.name} met ${otherName} on the map.`);
     next.world.meetings.unshift({ season: next.season, a: player.id, b: other.ownerId, x: party.x, y: party.y });
   }
@@ -1063,7 +1078,7 @@ export function useSeal(state) {
   const next = clone(state);
   const player = currentPlayerDef(next);
   const city = cityOf(next);
-  if (player.id !== "mom" || next.players.mom.toolLevel < 3) return { ok: false, reason: "Mom needs the seal of office.", state };
+  if (!currentHasRole(next, "Steward", 3)) return { ok: false, reason: `${player.name} needs the seal of office.`, state };
   if (!city.challenge) return { ok: false, reason: "There is no open challenge.", state };
   if (city.sealUsedOnChallenge) return { ok: false, reason: "The seal was already used on this challenge.", state };
   if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };

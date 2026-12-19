@@ -240,6 +240,18 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
 .hero h1 { margin: 0 0 8px; font-size: 2rem; }
 .hero p, .card p, .muted { color: var(--muted); line-height: 1.4; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
+.player-card { padding: 12px; display: grid; gap: 8px; }
+.player-card label { display: grid; gap: 6px; font-weight: 700; }
+.name-entry {
+  width: 100%;
+  min-height: 48px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+  font: inherit;
+  background: #fff;
+  color: var(--ink);
+}
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .row > * { flex: 1 1 140px; }
 

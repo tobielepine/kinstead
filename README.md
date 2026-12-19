@@ -14,8 +14,8 @@ Then open [http://127.0.0.1:4173](http://127.0.0.1:4173) on this computer, or `h
 
 ## How to play
 
-1. Start a new family game and choose 2 to 10 players.
-2. Clear bush so the land can be built on. Some land starts empty. Brother's city is on a river, Sister's is by the sea, and Grandma's is inland.
+1. Start a new family game. Enter a name for each player, up to 10, then choose that player's city.
+2. Clear bush so the land can be built on. Some land starts empty. Cities can sit on a river, by the sea, or inland.
 3. Open Build and use the construction panel: tap a group, then a building, then the map.
 4. Lay roads. Roads cost coins but no action, and they clear the tile.
 5. Place housing lots, wells, wheat farms, granaries, markets, factories, gardens, and civic buildings.
@@ -37,7 +37,7 @@ Build a sideload APK with the Android SDK (`platforms;android-34`, `build-tools;
 npm run android
 ```
 
-The package is written to `dist/kinstead-beta.apk`. It opens in landscape and loads the game from inside the app. A public GitHub release still needs a GitHub repository for this game.
+The package is written to `dist/kinstead-beta.apk`. It opens in landscape and loads the game from inside the app. The public beta is on the Kinstead GitHub release.
 
 ## Tests
 

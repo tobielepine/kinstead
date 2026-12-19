@@ -1,4 +1,4 @@
-import { FUTURE_HOOKS, GAME_ID, SAVE_SCHEMA_VERSION, rosterFromIds } from "./data.js";
+import { FUTURE_HOOKS, GAME_ID, SAVE_SCHEMA_VERSION, rosterFromState } from "./data.js";
 import { packCityMap, restoreStateMaps } from "./map.js";
 import { restoreWorld } from "./world.js";
 
@@ -50,13 +50,13 @@ export function wrapSave(state) {
     family: {
       id: state.familyId,
       name: "Our Family",
-      members: rosterFromIds(state.rosterIds).map((p) => p.id),
+      members: rosterFromState(state).map((p) => p.id),
       playMode: "one-device-family-cities",
       visibility: "family-only",
       maxPlayers: 10,
       nextNetwork: "same-wifi-private-only"
     },
-    cities: rosterFromIds(state.rosterIds).map((p) => ({
+    cities: rosterFromState(state).map((p) => ({
       ownerId: p.id,
       cityName: state.cities[p.id].name,
       revision: state.cities[p.id].revision

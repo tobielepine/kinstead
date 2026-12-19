@@ -26,8 +26,7 @@ function siteForSetting(setting, slot) {
   return { x: 258, y: 32 + slot * 30 };
 }
 
-export function createWorld(rosterIds, cityPicks = {}) {
-  const roster = rosterFromIds(rosterIds);
+export function createWorld(rosterIds, cityPicks = {}, roster = rosterFromIds(rosterIds)) {
   const picks = assignCityPicks(roster.map((player) => player.id), cityPicks);
   const taken = new Set(Object.values(picks));
   const sites = [];
