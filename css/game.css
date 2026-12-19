@@ -184,7 +184,8 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
 @media (max-height: 500px) {
   .screen.play .side-dock .store-list { display: none; }
   .panel-top button, .panel-main button, .panel-small button, .build-grid button, .advisor-grid button { min-height: 28px; font-size: 0.64rem; }
-  .screen.play .side-dock .sheet { max-height: 18%; }
+  .screen.play .side-dock .sheet { display: none; }
+  .advisor-grid { min-height: 84px; }
   .screen.play .end-turn { min-height: 32px; }
 }
 .screen.play .sheet {
