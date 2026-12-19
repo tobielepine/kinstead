@@ -2,6 +2,39 @@ function svg(inner) {
   return `<svg viewBox="0 0 64 64" aria-hidden="true">${inner}</svg>`;
 }
 
+const PANEL_ICONS = {
+  overlay: `<rect x="10" y="14" width="44" height="36" rx="3" fill="#efe2c4" stroke="#5a3a1c" stroke-width="3"/><path d="M14 40c8-10 14-4 20-12 6 6 10 2 16 8" fill="none" stroke="#3d7a4a" stroke-width="3"/>`,
+  hide: `<path d="M24 16l20 16-20 16" fill="none" stroke="#2a2118" stroke-width="5" stroke-linecap="round"/>`,
+  advisors: `<circle cx="24" cy="24" r="8" fill="#c4922a"/><circle cx="40" cy="26" r="7" fill="#b85a32"/><path d="M12 50c2-12 22-12 24 0M34 50c2-10 18-10 20 0" fill="#6b4c8a"/>`,
+  empire: `<circle cx="32" cy="32" r="18" fill="#2f6f8f"/><path d="M18 32h28M32 16c8 8 8 24 0 32M32 16c-8 8-8 24 0 32" fill="none" stroke="#f4ead7" stroke-width="2"/>`,
+  mission: `<rect x="16" y="12" width="32" height="40" rx="2" fill="#f4ead7" stroke="#5a3a1c" stroke-width="3"/><path d="M22 24h20M22 32h20M22 40h12" stroke="#8a5a2b" stroke-width="2"/>`,
+  rotl: `<path d="M40 18a16 16 0 1 0 6 14" fill="none" stroke="#2a2118" stroke-width="4"/><path d="M40 12v12h-12" fill="none" stroke="#2a2118" stroke-width="4"/>`,
+  rotr: `<path d="M24 18a16 16 0 1 1-6 14" fill="none" stroke="#2a2118" stroke-width="4"/><path d="M24 12v12h12" fill="none" stroke="#2a2118" stroke-width="4"/>`,
+  north: `<circle cx="32" cy="34" r="16" fill="#efe2c4" stroke="#5a3a1c" stroke-width="3"/><path d="M32 18v20" stroke="#9b2f2f" stroke-width="4"/><path d="M32 14l5 8h-10z" fill="#9b2f2f"/>`,
+  housing: `<path d="M12 34l20-16 20 16v18H12z" fill="#e6d2ae" stroke="#5a3a1c" stroke-width="2"/><path d="M10 34l22-18 22 18" fill="#b85a32"/>`,
+  clear: `<path d="M18 46l20-28 8 6-20 28z" fill="#8a6234"/><path d="M36 16l12 8" stroke="#3d7a4a" stroke-width="4"/>`,
+  roads: `<path d="M14 48c8-20 28-20 36 0" fill="none" stroke="#6d6458" stroke-width="8"/><path d="M18 46c6-14 22-14 28 0" fill="none" stroke="#c4b49a" stroke-width="3"/>`,
+  water: `<path d="M32 12c10 14 16 20 16 28a16 16 0 1 1-32 0c0-8 6-14 16-28z" fill="#2f6f8f"/>`,
+  health: `<rect x="26" y="12" width="12" height="40" fill="#f4ead7"/><rect x="12" y="26" width="40" height="12" fill="#f4ead7"/><rect x="28" y="14" width="8" height="36" fill="#9b2f2f"/><rect x="14" y="28" width="36" height="8" fill="#9b2f2f"/>`,
+  religion: `<path d="M12 30h40v22H12z" fill="#efe2c4"/><path d="M10 30l22-16 22 16" fill="#c4922a"/><rect x="28" y="36" width="8" height="16" fill="#5a3a1c"/>`,
+  schools: `<rect x="12" y="18" width="40" height="30" fill="#f4ead7" stroke="#5a3a1c" stroke-width="2"/><path d="M18 26h28M18 34h20" stroke="#2f6f8f" stroke-width="2"/>`,
+  shows: `<ellipse cx="32" cy="36" rx="18" ry="12" fill="#b85a32"/><circle cx="32" cy="24" r="8" fill="#f4ead7"/>`,
+  forum: `<rect x="10" y="40" width="44" height="8" fill="#c4a46a"/><rect x="16" y="22" width="6" height="18" fill="#efe2c4"/><rect x="29" y="22" width="6" height="18" fill="#efe2c4"/><rect x="42" y="22" width="6" height="18" fill="#efe2c4"/><path d="M12 22h40l-4-8H16z" fill="#8a6a32"/>`,
+  works: `<circle cx="32" cy="32" r="10" fill="none" stroke="#5a3a1c" stroke-width="4"/><path d="M32 12v8M32 44v8M12 32h8M44 32h8M18 18l6 6M40 40l6 6M46 18l-6 6M24 40l-6 6" stroke="#5a3a1c" stroke-width="3"/>`,
+  army: `<path d="M32 10l18 8v14c0 12-8 20-18 24-10-4-18-12-18-24V18z" fill="#6b4c8a"/><path d="M32 18v24" stroke="#f4ead7" stroke-width="3"/>`,
+  industry: `<rect x="12" y="28" width="40" height="22" fill="#8a6234"/><path d="M16 28V18h10v10M34 28V14h12v14" fill="#5a3a1c"/>`,
+  farms: `<path d="M16 46c4-16 8-16 12 0M28 46c4-18 8-18 12 0M40 46c4-14 8-14 10 0" fill="none" stroke="#c4a032" stroke-width="3"/><path d="M12 48h40" stroke="#6b4420" stroke-width="3"/>`,
+  decor: `<rect x="28" y="28" width="8" height="22" fill="#d8c49a"/><circle cx="32" cy="20" r="8" fill="#c4922a"/>`,
+  undo: `<path d="M22 24h18a12 12 0 1 1 0 24H24" fill="none" stroke="#2a2118" stroke-width="4"/><path d="M22 16v16H8" fill="none" stroke="#2a2118" stroke-width="4"/>`,
+  news: `<rect x="16" y="12" width="32" height="40" rx="2" fill="#f4ead7" stroke="#5a3a1c" stroke-width="3"/><path d="M22 24h20M22 32h16M22 40h18" stroke="#8a5a2b" stroke-width="2"/>`,
+  turn: `<path d="M20 32a12 12 0 1 0 4-9" fill="none" stroke="#2a2118" stroke-width="4"/><path d="M18 16v12h12" fill="none" stroke="#2a2118" stroke-width="4"/>`,
+  end: `<circle cx="32" cy="32" r="16" fill="#c4922a"/><path d="M32 20v14l8 6" fill="none" stroke="#2a2118" stroke-width="3"/>`
+};
+
+export function panelIcon(name) {
+  return svg(PANEL_ICONS[name] || PANEL_ICONS.overlay);
+}
+
 function dirt() {
   return "";
 }
