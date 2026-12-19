@@ -1,0 +1,873 @@
+import {
+  ACTIONS_PER_TURN,
+  BUILDINGS,
+  CHALLENGE_TEMPLATES,
+  COLS,
+  GODS,
+  HOUSE_LEVELS,
+  LABOR_CATS,
+  PLAYERS,
+  ROWS,
+  SITES,
+  TAX_RATES,
+  TECHS,
+  TERRAIN_MAP,
+  TRIVIA,
+  WAGE_RATES
+} from "./data.js";
+import { defaultSensors } from "./save.js";
+import {
+  adjacentToRoad,
+  assignLabor,
+  averageGods,
+  buildingAt,
+  cityRatings,
+  getTile,
+  inBounds,
+  recountCity,
+  tickCity
+} from "./sim.js";
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function playerDef(id) {
+  return PLAYERS.find((p) => p.id === id);
+}
+
+function techById(id) {
+  return TECHS.find((t) => t.id === id);
+}
+
+function siteAt(x, y) {
+  return SITES.find((s) => s.x === x && s.y === y) || null;
+}
+
+function currentPlayerDef(state) {
+  return PLAYERS[state.turnIndex];
+}
+
+function cityOf(state, ownerId = currentPlayerDef(state).id) {
+  return state.cities[ownerId];
+}
+
+function log(state, text) {
+  state.log.unshift({ season: state.season, text });
+  state.log = state.log.slice(0, 60);
+}
+
+function bump(state, city) {
+  state.revision += 1;
+  if (city) city.revision += 1;
+}
+
+function canAfford(city, cost) {
+  return Object.entries(cost).every(([key, need]) => (city.resources[key] || 0) >= (need || 0));
+}
+
+function pay(city, cost) {
+  for (const [key, need] of Object.entries(cost)) city.resources[key] = (city.resources[key] || 0) - (need || 0);
+}
+
+export function buildingCost(state, type) {
+  const def = BUILDINGS[type];
+  const cost = { coins: 0, timber: 0, ...(def.cost || {}) };
+  if (state.players.sister.toolLevel >= 2 && currentPlayerDef(state).id === "sister") {
+    cost.coins = Math.max(0, (cost.coins || 0) - 2);
+  }
+  return cost;
+}
+
+function unlocked(city, type) {
+  const def = BUILDINGS[type];
+  if (!def) return false;
+  return !def.unlockTech || city.techs.includes(def.unlockTech);
+}
+
+export function createMap() {
+  const tiles = [];
+  for (let y = 0; y < ROWS; y += 1) {
+    for (let x = 0; x < COLS; x += 1) {
+      const code = TERRAIN_MAP[y][x];
+      const site = siteAt(x, y);
+      tiles.push({
+        x,
+        y,
+        terrain: code === "W" ? "water" : code === "H" ? "hill" : code === "F" ? "fertile" : "grass",
+        plaza: code === "M",
+        siteId: site ? site.id : null,
+        explored: !site
+      });
+    }
+  }
+  return tiles;
+}
+
+function emptyResources() {
+  return {
+    wheat: 12,
+    olives: 4,
+    food: 16,
+    clay: 0,
+    timber: 10,
+    iron: 0,
+    pottery: 2,
+    furniture: 0,
+    oil: 0,
+    weapons: 0,
+    coins: 90
+  };
+}
+
+function createCity(player) {
+  const laborPriority = {};
+  LABOR_CATS.forEach((cat, i) => {
+    laborPriority[cat.id] = LABOR_CATS.length - i;
+  });
+  const gods = {};
+  for (const god of GODS) gods[god.id] = 50;
+  return {
+    ownerId: player.id,
+    name: player.cityName,
+    revision: 1,
+    tiles: createMap(),
+    buildings: [],
+    resources: emptyResources(),
+    population: 0,
+    housing: 0,
+    health: 6,
+    sanitation: 4,
+    crime: 0,
+    risk: 0,
+    unrest: 0,
+    sentiment: 50,
+    godMood: 50,
+    gods,
+    taxRate: "normal",
+    wageRate: "normal",
+    laborPriority,
+    laborAssigned: {},
+    laborNeeded: {},
+    actors: 0,
+    gladiators: 0,
+    techs: [],
+    discoveredSites: [],
+    usedTrivia: [],
+    offeredThisTurn: false,
+    tradedThisTurn: false,
+    foughtThisTurn: false,
+    partyThisTurn: false,
+    festivalThisTurn: false,
+    unpaidWages: false,
+    challenge: null,
+    challengeHistory: [],
+    lastChallengeResult: null,
+    seasonsSinceChallenge: 0,
+    sealUsedOnChallenge: false,
+    tributeTo: null,
+    winsAgainst: {},
+    conqueredBy: null,
+    nextTempleGod: "ceres"
+  };
+}
+
+export function createNewGame() {
+  const players = {};
+  const cities = {};
+  for (const p of PLAYERS) {
+    players[p.id] = { id: p.id, toolLevel: 1, builds: 0, discoveries: 0, contestsWon: 0, triviaRight: 0 };
+    cities[p.id] = createCity(p);
+  }
+  const familyId =
+    globalThis.crypto?.randomUUID?.() || `family-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return {
+    familyId,
+    revision: 1,
+    season: 1,
+    turnIndex: 0,
+    actionsLeft: ACTIONS_PER_TURN,
+    players,
+    cities,
+    pendingTrivia: null,
+    triviaRetried: false,
+    sensors: defaultSensors(),
+    log: [
+      {
+        season: 1,
+        text: "Four family cities were founded. Lay roads, raise lots, and let houses evolve as services arrive."
+      }
+    ]
+  };
+}
+
+export function inspectTile(state, x, y) {
+  const city = cityOf(state);
+  const tile = getTile(city, x, y);
+  return {
+    tile,
+    building: buildingAt(city, x, y),
+    site: tile.siteId ? SITES.find((s) => s.id === tile.siteId) : null
+  };
+}
+
+export function availableBuildings(state) {
+  const city = cityOf(state);
+  return Object.values(BUILDINGS).map((def) => {
+    const locked = !unlocked(city, def.id);
+    const cost = buildingCost(state, def.id);
+    return { ...def, locked, cost, affordable: !locked && canAfford(city, cost) };
+  });
+}
+
+export function contestStrength(state, ownerId) {
+  const city = state.cities[ownerId];
+  const player = state.players[ownerId];
+  let strength = 1 + Math.floor((city.resources.weapons || 0) / 2) + Math.floor(city.population / 8);
+  if (city.buildings.some((b) => b.type === "barracks")) strength += 3;
+  if (city.gods.mars >= 70) strength += 1;
+  if (ownerId === "brother") strength += player.toolLevel;
+  if (city.health < 4) strength -= 1;
+  if ((city.crime || 0) >= 5) strength -= 1;
+  return Math.max(1, strength);
+}
+
+export function placeBuilding(state, type, x, y) {
+  const next = clone(state);
+  const player = currentPlayerDef(next);
+  const city = cityOf(next);
+  if (next.pendingTrivia) return { ok: false, reason: "Finish the question first.", state };
+  if (type !== "road" && next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if (!BUILDINGS[type]) return { ok: false, reason: "Unknown building.", state };
+  if (!unlocked(city, type)) return { ok: false, reason: "Your city has not discovered that yet.", state };
+  if (!inBounds(x, y)) return { ok: false, reason: "That spot is off the map.", state };
+  const tile = getTile(city, x, y);
+  if (tile.terrain === "water" || tile.terrain === "hill") return { ok: false, reason: "Build on grass or fertile land.", state };
+  if (tile.siteId && !tile.explored) return { ok: false, reason: "Explore this ruin first.", state };
+  if (buildingAt(city, x, y)) return { ok: false, reason: "Something already stands here.", state };
+  const cost = buildingCost(next, type);
+  if (!canAfford(city, cost)) return { ok: false, reason: "Not enough stores for that building.", state };
+  pay(city, cost);
+  const building = { id: `b-${type}-${x}-${y}`, type, x, y, level: 0, residents: 0 };
+  if (type === "temple") {
+    building.god = city.nextTempleGod;
+    const order = GODS.map((g) => g.id);
+    city.nextTempleGod = order[(order.indexOf(city.nextTempleGod) + 1) % order.length];
+  }
+  city.buildings.push(building);
+  if (type !== "road") next.actionsLeft -= 1;
+  next.players[player.id].builds += 1;
+  if (type === "housing") {
+    recountCity(city);
+    if (city.population < 6) building.residents = 2;
+  }
+  recountCity(city);
+  assignLabor(city);
+  const godNote = type === "temple" ? ` to ${GODS.find((g) => g.id === building.god).name}` : "";
+  log(next, `${player.name} built a ${BUILDINGS[type].name.toLowerCase()}${godNote} in ${city.name}.`);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function evolveHouseNow(state, x, y) {
+  const next = clone(state);
+  const player = currentPlayerDef(next);
+  const city = cityOf(next);
+  if (player.id !== "sister" || next.players.sister.toolLevel < 3) {
+    return { ok: false, reason: "Sister needs the hand crane to hurry a house.", state };
+  }
+  const house = buildingAt(city, x, y);
+  if (!house || house.type !== "housing") return { ok: false, reason: "Choose a house.", state };
+  if ((house.level || 0) >= HOUSE_LEVELS.length - 1) return { ok: false, reason: "This house is already a palace.", state };
+  house.level = (house.level || 0) + 1;
+  recountCity(city);
+  next.actionsLeft -= 1;
+  log(next, `Sister hurried a house in ${city.name} to ${HOUSE_LEVELS[house.level].name}.`);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function moveBuilding(state, fromX, fromY, toX, toY) {
+  const next = clone(state);
+  const player = currentPlayerDef(next);
+  const city = cityOf(next);
+  if (player.id !== "brother" || next.players.brother.toolLevel < 3) {
+    return { ok: false, reason: "Brother needs the survey kit to move a building.", state };
+  }
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  const building = buildingAt(city, fromX, fromY);
+  if (!building) return { ok: false, reason: "Choose a building to move.", state };
+  if (!inBounds(toX, toY)) return { ok: false, reason: "That spot is off the map.", state };
+  const dest = getTile(city, toX, toY);
+  if (dest.terrain === "water" || dest.terrain === "hill") return { ok: false, reason: "Move onto open land.", state };
+  if (buildingAt(city, toX, toY)) return { ok: false, reason: "That tile is occupied.", state };
+  building.x = toX;
+  building.y = toY;
+  next.actionsLeft -= 1;
+  log(next, `Brother moved a ${BUILDINGS[building.type].name.toLowerCase()} in ${city.name}.`);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+function pickTrivia(city) {
+  const unused = TRIVIA.filter((t) => !city.usedTrivia.includes(t.id));
+  const pool = unused.length ? unused : TRIVIA;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function presentTrivia(state, city, trivia, meta) {
+  const school = city.buildings.some((b) => b.type === "school" || b.type === "library");
+  let hideIndex = null;
+  if ((currentPlayerDef(state).id === "grandma" && state.players.grandma.toolLevel >= 2) || school) {
+    const wrong = trivia.answers.map((_, i) => i).filter((i) => i !== trivia.correct);
+    hideIndex = wrong[Math.floor(Math.random() * wrong.length)];
+  }
+  const spyglass = currentPlayerDef(state).id === "brother" && state.players.brother.toolLevel >= 2;
+  return {
+    triviaId: trivia.id,
+    question: trivia.q,
+    answers: trivia.answers,
+    hideIndex,
+    hint: spyglass || school ? trivia.hint : null,
+    siteHint: meta.siteHint || null,
+    ...meta
+  };
+}
+
+export function startExplore(state, x, y) {
+  const next = clone(state);
+  const player = currentPlayerDef(next);
+  const city = cityOf(next);
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  const tile = getTile(city, x, y);
+  if (!tile?.siteId) return { ok: false, reason: "There is no ruin here.", state };
+  if (tile.explored) return { ok: false, reason: "This ruin is already explored.", state };
+  const site = SITES.find((s) => s.id === tile.siteId);
+  if (city.techs.includes(site.techId)) {
+    tile.explored = true;
+    city.discoveredSites.push(site.id);
+    next.actionsLeft -= 1;
+    bump(next, city);
+    return { ok: true, state: next };
+  }
+  next.pendingTrivia = presentTrivia(next, city, pickTrivia(city), {
+    source: "explore",
+    siteId: site.id,
+    x,
+    y,
+    techId: site.techId,
+    siteHint: player.id === "brother" && next.players.brother.toolLevel >= 2 ? site.hint : null
+  });
+  next.triviaRetried = false;
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function startStudy(state) {
+  const next = clone(state);
+  const city = cityOf(next);
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if (next.pendingTrivia) return { ok: false, reason: "Finish the current question first.", state };
+  const remaining = TECHS.filter((t) => !city.techs.includes(t.id));
+  if (!remaining.length) return { ok: false, reason: "This city already knows every technology here.", state };
+  next.pendingTrivia = presentTrivia(next, city, pickTrivia(city), { source: "study", techId: remaining[0].id });
+  next.triviaRetried = false;
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function answerTrivia(state, choiceIndex) {
+  const next = clone(state);
+  const pending = next.pendingTrivia;
+  if (!pending) return { ok: false, reason: "No question is open.", state };
+  const trivia = TRIVIA.find((t) => t.id === pending.triviaId);
+  const player = currentPlayerDef(next);
+  const city = cityOf(next);
+  if (choiceIndex !== trivia.correct) {
+    const canRetry = player.id === "grandma" && next.players.grandma.toolLevel >= 3 && !next.triviaRetried;
+    if (canRetry) {
+      next.triviaRetried = true;
+      bump(next, city);
+      return { ok: true, retry: true, state: next, message: "Not quite. The library key lets you try once more." };
+    }
+    next.pendingTrivia = null;
+    next.actionsLeft = Math.max(0, next.actionsLeft - 1);
+    city.usedTrivia.push(trivia.id);
+    bump(next, city);
+    return { ok: true, correct: false, state: next, message: "Not this time. You can try again later." };
+  }
+  city.usedTrivia.push(trivia.id);
+  next.players[player.id].triviaRight += 1;
+  next.players[player.id].discoveries += 1;
+  next.actionsLeft = Math.max(0, next.actionsLeft - 1);
+  if (!city.techs.includes(pending.techId)) city.techs.push(pending.techId);
+  if (pending.siteId) {
+    getTile(city, pending.x, pending.y).explored = true;
+    if (!city.discoveredSites.includes(pending.siteId)) city.discoveredSites.push(pending.siteId);
+  }
+  const tech = techById(pending.techId);
+  next.pendingTrivia = null;
+  log(next, `${player.name} discovered ${tech.name} for ${city.name}. ${tech.unlocks}.`);
+  bump(next, city);
+  return { ok: true, correct: true, state: next, message: `Discovery! ${city.name} learned ${tech.name}. ${tech.unlocks}.` };
+}
+
+export function cancelTrivia(state) {
+  const next = clone(state);
+  next.pendingTrivia = null;
+  bump(next, cityOf(next));
+  return { ok: true, state: next };
+}
+
+export function upgradeTool(state) {
+  const next = clone(state);
+  const def = currentPlayerDef(next);
+  const ps = next.players[def.id];
+  const city = cityOf(next);
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if (ps.toolLevel >= 3) return { ok: false, reason: "This tool is already at its best.", state };
+  const nextTool = def.tools[ps.toolLevel];
+  if ((city.resources.weapons || 0) < nextTool.cost && (city.resources.coins || 0) < nextTool.cost * 4) {
+    return { ok: false, reason: `Need ${nextTool.cost} weapons or ${nextTool.cost * 4} coins.`, state };
+  }
+  if ((city.resources.weapons || 0) >= nextTool.cost) city.resources.weapons -= nextTool.cost;
+  else city.resources.coins -= nextTool.cost * 4;
+  ps.toolLevel += 1;
+  next.actionsLeft -= 1;
+  log(next, `${def.name} upgraded to ${nextTool.name}. ${nextTool.effect}`);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function setTaxRate(state, rate) {
+  const next = clone(state);
+  if (!TAX_RATES[rate]) return { ok: false, reason: "Unknown tax rate.", state };
+  cityOf(next).taxRate = rate;
+  bump(next, cityOf(next));
+  return { ok: true, state: next };
+}
+
+export function setWageRate(state, rate) {
+  const next = clone(state);
+  if (!WAGE_RATES[rate]) return { ok: false, reason: "Unknown wage rate.", state };
+  cityOf(next).wageRate = rate;
+  bump(next, cityOf(next));
+  return { ok: true, state: next };
+}
+
+export function bumpLabor(state, cat, dir) {
+  const next = clone(state);
+  const city = cityOf(next);
+  if (!LABOR_CATS.some((c) => c.id === cat)) return { ok: false, reason: "Unknown labor group.", state };
+  city.laborPriority[cat] = Math.max(1, Math.min(9, (city.laborPriority[cat] || 1) + dir));
+  assignLabor(city);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function offerToGods(state, godId) {
+  const next = clone(state);
+  const city = cityOf(next);
+  if (city.offeredThisTurn) return { ok: false, reason: "The gods already received an offering this turn.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if (!city.buildings.some((b) => b.type === "temple")) return { ok: false, reason: "Build a temple first.", state };
+  if ((city.resources.wheat || 0) < 3) return { ok: false, reason: "Need 3 wheat for an offering.", state };
+  const god = GODS.find((g) => g.id === godId) || GODS[0];
+  city.resources.wheat -= 3;
+  city.gods[god.id] = Math.min(100, city.gods[god.id] + 12);
+  city.offeredThisTurn = true;
+  next.actionsLeft -= 1;
+  log(next, `${city.name} offered wheat to ${god.name}.`);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function holdParty(state) {
+  const next = clone(state);
+  const city = cityOf(next);
+  if (city.partyThisTurn) return { ok: false, reason: "The city already held a party this turn.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if ((city.resources.wheat || 0) < 3) return { ok: false, reason: "Need 3 wheat for a party.", state };
+  city.resources.wheat -= 3;
+  city.partyThisTurn = true;
+  city.unrest = Math.max(0, city.unrest - 1);
+  next.actionsLeft -= 1;
+  log(next, `${city.name} held a street party.`);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function holdFestival(state, godId) {
+  const next = clone(state);
+  const city = cityOf(next);
+  if (city.festivalThisTurn) return { ok: false, reason: "The city already held a festival this turn.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if (!city.buildings.some((b) => b.type === "temple" || b.type === "theater" || b.type === "forum")) {
+    return { ok: false, reason: "Build a temple, theater, or forum before a festival.", state };
+  }
+  if ((city.resources.coins || 0) < 12) return { ok: false, reason: "Need 12 coins for a festival.", state };
+  const god = GODS.find((g) => g.id === godId) || GODS.find((g) => g.id === "venus");
+  city.resources.coins -= 12;
+  city.festivalThisTurn = true;
+  city.gods[god.id] = Math.min(100, city.gods[god.id] + 18);
+  city.crime = Math.max(0, (city.crime || 0) - 2);
+  next.actionsLeft -= 1;
+  log(next, `${city.name} held a festival for ${god.name}.`);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function sellGoods(state) {
+  const next = clone(state);
+  const city = cityOf(next);
+  if (!city.buildings.some((b) => b.type === "market" || b.type === "warehouse")) {
+    return { ok: false, reason: "Build a market or warehouse to sell goods.", state };
+  }
+  if (city.tradedThisTurn) return { ok: false, reason: "The city already traded this turn.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  const price = city.gods.mercury >= 70 ? 5 : 3;
+  if ((city.resources.pottery || 0) >= 2) {
+    city.resources.pottery -= 2;
+    city.resources.coins += price;
+    log(next, `${city.name} sold 2 pottery for ${price} coins.`);
+  } else if ((city.resources.furniture || 0) >= 1) {
+    city.resources.furniture -= 1;
+    city.resources.coins += price + 1;
+    log(next, `${city.name} sold furniture.`);
+  } else {
+    return { ok: false, reason: "Need pottery or furniture to sell.", state };
+  }
+  city.tradedThisTurn = true;
+  next.actionsLeft -= 1;
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function buyFood(state) {
+  const next = clone(state);
+  const city = cityOf(next);
+  if (!city.buildings.some((b) => b.type === "market")) return { ok: false, reason: "Build a market to buy food.", state };
+  if (city.tradedThisTurn) return { ok: false, reason: "The city already traded this turn.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if ((city.resources.coins || 0) < 6) return { ok: false, reason: "Need 6 coins to buy food.", state };
+  city.resources.coins -= 6;
+  city.resources.wheat += 6;
+  city.resources.food = city.resources.wheat + city.resources.olives;
+  city.tradedThisTurn = true;
+  next.actionsLeft -= 1;
+  log(next, `${city.name} bought 6 wheat.`);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+function tradeFee(state) {
+  return currentPlayerDef(state).id === "mom" && state.players.mom.toolLevel >= 2 ? 0 : 1;
+}
+
+export function familyTrade(state, targetId, give, take) {
+  const next = clone(state);
+  const from = cityOf(next);
+  const to = next.cities[targetId];
+  if (!to || targetId === from.ownerId) return { ok: false, reason: "Choose another family city.", state };
+  if (!from.buildings.some((b) => b.type === "market") || !to.buildings.some((b) => b.type === "market")) {
+    return { ok: false, reason: "Both cities need a market to trade.", state };
+  }
+  if (from.tradedThisTurn) return { ok: false, reason: "Your city already traded this turn.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  const fee = tradeFee(next);
+  if ((from.resources[give] || 0) < 2) return { ok: false, reason: `Need 2 ${give} to offer.`, state };
+  if ((to.resources[take] || 0) < 2) return { ok: false, reason: `${to.name} does not have 2 ${take}.`, state };
+  if ((from.resources.coins || 0) < fee) return { ok: false, reason: "Need 1 coin for the family trade fee.", state };
+  from.resources[give] -= 2;
+  to.resources[give] = (to.resources[give] || 0) + 2;
+  to.resources[take] -= 2;
+  from.resources[take] = (from.resources[take] || 0) + 2;
+  from.resources.coins -= fee;
+  from.tradedThisTurn = true;
+  next.actionsLeft -= 1;
+  log(next, `${from.name} traded 2 ${give} to ${to.name} for 2 ${take}.`);
+  bump(next, from);
+  bump(next, to);
+  return { ok: true, state: next };
+}
+
+export function sendAid(state, targetId, kind) {
+  const next = clone(state);
+  const from = cityOf(next);
+  const to = next.cities[targetId];
+  if (!to || targetId === from.ownerId) return { ok: false, reason: "Choose another family city.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if ((from.resources[kind] || 0) < 2) return { ok: false, reason: `Need 2 ${kind} to send.`, state };
+  from.resources[kind] -= 2;
+  to.resources[kind] = (to.resources[kind] || 0) + 2;
+  next.actionsLeft -= 1;
+  log(next, `${from.name} sent 2 ${kind} to ${to.name}.`);
+  bump(next, from);
+  bump(next, to);
+  return { ok: true, state: next };
+}
+
+export function movePeople(state, targetId) {
+  const next = clone(state);
+  const from = cityOf(next);
+  const to = next.cities[targetId];
+  if (!to || targetId === from.ownerId) return { ok: false, reason: "Choose another family city.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  recountCity(from);
+  recountCity(to);
+  if (from.population < 2) return { ok: false, reason: "Need 2 people willing to move.", state };
+  if (to.housing - to.population < 2) return { ok: false, reason: `${to.name} has no spare housing.`, state };
+  let moved = 0;
+  for (const house of from.buildings.filter((b) => b.type === "housing")) {
+    const take = Math.min(house.residents || 0, 2 - moved);
+    house.residents -= take;
+    moved += take;
+    if (moved >= 2) break;
+  }
+  let left = 2;
+  for (const house of to.buildings.filter((b) => b.type === "housing")) {
+    const space = (house.cap || 3) - (house.residents || 0);
+    const add = Math.min(space, left);
+    house.residents = (house.residents || 0) + add;
+    left -= add;
+    if (left <= 0) break;
+  }
+  recountCity(from);
+  recountCity(to);
+  next.actionsLeft -= 1;
+  log(next, `2 people moved from ${from.name} to ${to.name}.`);
+  bump(next, from);
+  bump(next, to);
+  return { ok: true, state: next };
+}
+
+export function fightCity(state, targetId) {
+  const next = clone(state);
+  const attacker = cityOf(next);
+  const defender = next.cities[targetId];
+  const player = currentPlayerDef(next);
+  if (!defender || targetId === attacker.ownerId) return { ok: false, reason: "Choose another family city.", state };
+  if (attacker.foughtThisTurn) return { ok: false, reason: "Your city already fought this turn.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  const atk = contestStrength(next, attacker.ownerId);
+  const def = contestStrength(next, defender.ownerId);
+  attacker.foughtThisTurn = true;
+  next.actionsLeft -= 1;
+  let message;
+  if (atk > def) {
+    const loot = (defender.resources.coins || 0) >= 6 ? "coins" : "wheat";
+    const amount = Math.min(loot === "coins" ? 6 : 3, defender.resources[loot] || 0);
+    defender.resources[loot] -= amount;
+    attacker.resources[loot] = (attacker.resources[loot] || 0) + amount;
+    attacker.winsAgainst[targetId] = (attacker.winsAgainst[targetId] || 0) + 1;
+    next.players[player.id].contestsWon += 1;
+    message = `${attacker.name} won the fight ${atk} to ${def} and took ${amount} ${loot} from ${defender.name}.`;
+  } else if (atk < def) {
+    attacker.unrest = Math.min(10, attacker.unrest + 1);
+    message = `${defender.name} held the fight ${def} to ${atk}.`;
+  } else {
+    message = `The fight ended even, ${atk} to ${def}.`;
+  }
+  log(next, message);
+  bump(next, attacker);
+  bump(next, defender);
+  return { ok: true, state: next, message };
+}
+
+export function conquerCity(state, targetId) {
+  const next = clone(state);
+  const attacker = cityOf(next);
+  const defender = next.cities[targetId];
+  if (!defender || targetId === attacker.ownerId) return { ok: false, reason: "Choose another family city.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if ((attacker.winsAgainst[targetId] || 0) < 2) return { ok: false, reason: "Win 2 fights against that city before conquering.", state };
+  if (contestStrength(next, attacker.ownerId) <= contestStrength(next, defender.ownerId)) {
+    return { ok: false, reason: "Your contest strength must be higher to conquer.", state };
+  }
+  defender.tributeTo = attacker.ownerId;
+  defender.conqueredBy = attacker.ownerId;
+  attacker.winsAgainst[targetId] = 0;
+  next.actionsLeft -= 1;
+  const message = `${attacker.name} conquered ${defender.name}. ${defender.name} now pays tribute each turn.`;
+  log(next, message);
+  bump(next, attacker);
+  bump(next, defender);
+  return { ok: true, state: next, message };
+}
+
+export function breakTribute(state) {
+  const next = clone(state);
+  const city = cityOf(next);
+  if (!city.tributeTo) return { ok: false, reason: "Your city pays no tribute.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if (contestStrength(next, city.ownerId) <= contestStrength(next, city.tributeTo)) {
+    return { ok: false, reason: "Raise contest strength above the conqueror to break free.", state };
+  }
+  const overlord = next.cities[city.tributeTo].name;
+  city.tributeTo = null;
+  city.conqueredBy = null;
+  next.actionsLeft -= 1;
+  const message = `${city.name} broke free from ${overlord}.`;
+  log(next, message);
+  bump(next, city);
+  return { ok: true, state: next, message };
+}
+
+export function useSeal(state) {
+  const next = clone(state);
+  const player = currentPlayerDef(next);
+  const city = cityOf(next);
+  if (player.id !== "mom" || next.players.mom.toolLevel < 3) return { ok: false, reason: "Mom needs the seal of office.", state };
+  if (!city.challenge) return { ok: false, reason: "There is no open challenge.", state };
+  if (city.sealUsedOnChallenge) return { ok: false, reason: "The seal was already used on this challenge.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  city.challenge.seasonsLeft += 1;
+  city.sealUsedOnChallenge = true;
+  next.actionsLeft -= 1;
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+function challengeMet(city, challenge) {
+  if (!challenge) return false;
+  if (challenge.type === "food") return (city.resources.food || 0) >= challenge.need;
+  if (challenge.type === "health") return city.health >= challenge.need;
+  if (challenge.type === "gods") return averageGods(city) >= challenge.need;
+  if (challenge.type === "housing") return city.population >= challenge.need;
+  if (challenge.type === "request") return city.resources.coins >= challenge.need;
+  return false;
+}
+
+function startChallenge(state, city) {
+  const template = CHALLENGE_TEMPLATES[city.challengeHistory.length % CHALLENGE_TEMPLATES.length];
+  const made = template.make(state.season);
+  city.challenge = { type: template.type, title: template.title, need: made.need, seasonsLeft: made.seasons, text: made.text(made.need, made.seasons) };
+  city.sealUsedOnChallenge = false;
+  log(state, `${city.name} challenge: ${city.challenge.title}. ${city.challenge.text}`);
+}
+
+function resolveChallenge(state, city) {
+  if (!city.challenge) return null;
+  if (challengeMet(city, city.challenge)) {
+    const result = { outcome: "success", title: city.challenge.title, text: `Success in ${city.name}. The city met: ${city.challenge.title}.` };
+    city.resources.coins += 8;
+    city.challengeHistory.push({ ...city.challenge, outcome: "success", season: state.season });
+    city.challenge = null;
+    log(state, result.text);
+    return result;
+  }
+  city.challenge.seasonsLeft -= 1;
+  if (city.challenge.seasonsLeft > 0) return null;
+  const result = { outcome: "failure", title: city.challenge.title, text: `Failure in ${city.name}. The city did not meet: ${city.challenge.title}.` };
+  city.unrest = Math.min(10, city.unrest + 2);
+  city.challengeHistory.push({ ...city.challenge, outcome: "failure", season: state.season });
+  city.challenge = null;
+  log(state, result.text);
+  return result;
+}
+
+export function cityScore(state, ownerId) {
+  const city = state.cities[ownerId];
+  const player = state.players[ownerId];
+  const houses = city.buildings.filter((b) => b.type === "housing");
+  const evolve = houses.reduce((s, h) => s + (h.level || 0) * 3, 0);
+  return Math.max(
+    0,
+    city.techs.length * 8 +
+      city.population * 2 +
+      evolve +
+      city.health * 2 +
+      Math.round((city.sentiment || 50) / 5) +
+      city.resources.coins / 4 +
+      city.challengeHistory.filter((c) => c.outcome === "success").length * 10 +
+      player.contestsWon * 4 +
+      (city.tributeTo ? -6 : 0) +
+      state.season
+  );
+}
+
+export function scoreboard(state) {
+  return PLAYERS.map((p) => {
+    const city = state.cities[p.id];
+    return {
+      id: p.id,
+      name: p.name,
+      cityName: city.name,
+      score: Math.round(cityScore(state, p.id)),
+      population: city.population,
+      health: city.health,
+      sentiment: city.sentiment,
+      coins: city.resources.coins,
+      tributeTo: city.tributeTo
+    };
+  }).sort((a, b) => b.score - a.score);
+}
+
+export function familyScore(state) {
+  return Math.round(PLAYERS.reduce((sum, p) => sum + cityScore(state, p.id), 0));
+}
+
+export function forecast(state) {
+  const city = cityOf(state);
+  if (city.challenge) return `${city.challenge.title}: ${city.challenge.text} ${city.challenge.seasonsLeft} season(s) left.`;
+  const until = Math.max(0, 2 - city.seasonsSinceChallenge);
+  return until === 0 ? "A city challenge will arrive after this season." : `Next challenge in about ${until} season(s).`;
+}
+
+export function endTurn(state) {
+  const next = clone(state);
+  if (next.pendingTrivia) return { ok: false, reason: "Finish or close the question first.", state };
+  const player = currentPlayerDef(next);
+  const city = cityOf(next);
+  log(next, `${player.name} ended the turn in ${city.name}.`);
+  const notes = tickCity(next, city);
+  for (const note of notes) log(next, note);
+  city.offeredThisTurn = false;
+  city.tradedThisTurn = false;
+  city.foughtThisTurn = false;
+  city.partyThisTurn = false;
+  city.festivalThisTurn = false;
+  city.lastChallengeResult = null;
+  next.pendingTrivia = null;
+  next.triviaRetried = false;
+  next.turnIndex = (next.turnIndex + 1) % PLAYERS.length;
+  next.actionsLeft = ACTIONS_PER_TURN;
+  const seasonNotes = [];
+  if (next.turnIndex === 0) {
+    next.season += 1;
+    seasonNotes.push(`Season ${next.season} begins.`);
+    for (const p of PLAYERS) {
+      const c = next.cities[p.id];
+      c.seasonsSinceChallenge += 1;
+      const result = resolveChallenge(next, c);
+      if (result) {
+        c.lastChallengeResult = result;
+        seasonNotes.push(result.text);
+      }
+      if (!c.challenge && c.seasonsSinceChallenge >= 2) {
+        startChallenge(next, c);
+        c.seasonsSinceChallenge = 0;
+      }
+    }
+  }
+  bump(next, city);
+  return { ok: true, state: next, notes, seasonNotes, nextPlayer: PLAYERS[next.turnIndex] };
+}
+
+export function snapshot(state) {
+  const player = currentPlayerDef(state);
+  const city = cityOf(state);
+  assignLabor(city);
+  return {
+    player,
+    playerState: state.players[player.id],
+    city,
+    score: familyScore(state),
+    scoreboard: scoreboard(state),
+    forecast: forecast(state),
+    strength: contestStrength(state, player.id),
+    ratings: cityRatings(city)
+  };
+}
+
+export { clone, buildingAt, currentPlayerDef, cityOf, adjacentToRoad, HOUSE_LEVELS };
