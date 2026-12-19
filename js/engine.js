@@ -6,8 +6,14 @@ import {
   GODS,
   HOUSE_LEVELS,
   LABOR_CATS,
+  DEFAULT_PLAYER_IDS,
+  EMPIRE_CITIES,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
   PLAYERS,
   ROWS,
+  playerById,
+  rosterFromIds,
   SITES,
   TAX_RATES,
   TECHS,
@@ -24,6 +30,7 @@ import {
   cityRatings,
   getTile,
   inBounds,
+  recordHistory,
   recountCity,
   tickCity
 } from "./sim.js";
@@ -32,8 +39,12 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+export function rosterOf(state) {
+  return rosterFromIds(state?.rosterIds);
+}
+
 function playerDef(id) {
-  return PLAYERS.find((p) => p.id === id);
+  return playerById(id);
 }
 
 function techById(id) {
@@ -45,7 +56,7 @@ function siteAt(x, y) {
 }
 
 function currentPlayerDef(state) {
-  return PLAYERS[state.turnIndex];
+  return rosterOf(state)[state.turnIndex];
 }
 
 function cityOf(state, ownerId = currentPlayerDef(state).id) {
@@ -97,7 +108,8 @@ export function createMap() {
         terrain: code === "W" ? "water" : code === "H" ? "hill" : code === "F" ? "fertile" : "grass",
         plaza: code === "M",
         siteId: site ? site.id : null,
-        explored: !site
+        explored: !site,
+        bush: code !== "W" && code !== "H" && code !== "M"
       });
     }
   }
@@ -142,6 +154,9 @@ function createCity(player) {
     risk: 0,
     unrest: 0,
     sentiment: 50,
+    luxury: 12,
+    poverty: 28,
+    history: [],
     godMood: 50,
     gods,
     taxRate: "normal",
@@ -172,33 +187,66 @@ function createCity(player) {
   };
 }
 
-export function createNewGame() {
+export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS) {
+  const rosterIds = [...new Set(selectedIds)].filter((id) => playerById(id)).slice(0, MAX_PLAYERS);
+  if (rosterIds.length < MIN_PLAYERS) {
+    throw new Error("A family game needs at least 2 players.");
+  }
   const players = {};
   const cities = {};
-  for (const p of PLAYERS) {
+  for (const id of rosterIds) {
+    const p = playerById(id);
     players[p.id] = { id: p.id, toolLevel: 1, builds: 0, discoveries: 0, contestsWon: 0, triviaRight: 0 };
     cities[p.id] = createCity(p);
+    recordHistory({ season: 1 }, cities[p.id]);
   }
   const familyId =
     globalThis.crypto?.randomUUID?.() || `family-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   return {
     familyId,
+    rosterIds,
     revision: 1,
     season: 1,
     turnIndex: 0,
     actionsLeft: ACTIONS_PER_TURN,
     players,
     cities,
+    empire: EMPIRE_CITIES.map((city) => ({
+      id: city.id,
+      name: city.name,
+      blurb: city.blurb,
+      coins: city.coins,
+      stock: { ...city.stock },
+      buyPrice: { ...city.buyPrice },
+      sellPrice: { ...city.sellPrice }
+    })),
     pendingTrivia: null,
     triviaRetried: false,
     sensors: defaultSensors(),
     log: [
       {
         season: 1,
-        text: "Four family cities were founded. Lay roads, raise lots, and let houses evolve as services arrive."
+        text: `${rosterIds.length} family cities were founded. Clear bush, then lay roads, raise lots, and let houses evolve.`
       }
     ]
   };
+}
+
+export function clearLand(state, x, y) {
+  const next = clone(state);
+  const player = currentPlayerDef(next);
+  const city = cityOf(next);
+  if (next.pendingTrivia) return { ok: false, reason: "Finish the question first.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if (!inBounds(x, y)) return { ok: false, reason: "That spot is off the map.", state };
+  const tile = getTile(city, x, y);
+  if (!tile.bush) return { ok: false, reason: "This land is already clear.", state };
+  if (tile.siteId && !tile.explored) return { ok: false, reason: "Explore this ruin first.", state };
+  tile.bush = false;
+  next.actionsLeft -= 1;
+  log(next, `${player.name} cleared bush in ${city.name}.`);
+  bump(next, city);
+  return { ok: true, state: next };
 }
 
 export function inspectTile(state, x, y) {
@@ -244,6 +292,7 @@ export function placeBuilding(state, type, x, y) {
   const tile = getTile(city, x, y);
   if (tile.terrain === "water" || tile.terrain === "hill") return { ok: false, reason: "Build on grass or fertile land.", state };
   if (tile.siteId && !tile.explored) return { ok: false, reason: "Explore this ruin first.", state };
+  if (tile.bush && type !== "road") return { ok: false, reason: "Clear the bush before building here.", state };
   if (buildingAt(city, x, y)) return { ok: false, reason: "Something already stands here.", state };
   const cost = buildingCost(next, type);
   if (!canAfford(city, cost)) return { ok: false, reason: "Not enough stores for that building.", state };
@@ -255,6 +304,7 @@ export function placeBuilding(state, type, x, y) {
     city.nextTempleGod = order[(order.indexOf(city.nextTempleGod) + 1) % order.length];
   }
   city.buildings.push(building);
+  tile.bush = false;
   if (type !== "road") next.actionsLeft -= 1;
   next.players[player.id].builds += 1;
   if (type === "housing") {
@@ -515,6 +565,74 @@ export function holdFestival(state, godId) {
   log(next, `${city.name} held a festival for ${god.name}.`);
   bump(next, city);
   return { ok: true, state: next };
+}
+
+function empireById(state, id) {
+  return (state.empire || []).find((city) => city.id === id) || null;
+}
+
+export function empireSell(state, empireId, good, amount = 2) {
+  const next = clone(state);
+  const city = cityOf(next);
+  const partner = empireById(next, empireId);
+  if (!partner) return { ok: false, reason: "Unknown empire city.", state };
+  if (!city.buildings.some((b) => b.type === "market" || b.type === "warehouse")) {
+    return { ok: false, reason: "Build a market or warehouse to trade with the empire.", state };
+  }
+  if (city.tradedThisTurn) return { ok: false, reason: "The city already traded this turn.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  const price = partner.buyPrice[good];
+  if (!price) return { ok: false, reason: `${partner.name} is not buying ${good}.`, state };
+  if ((city.resources[good] || 0) < amount) return { ok: false, reason: `Need ${amount} ${good} to sell.`, state };
+  const pay = price * amount;
+  if (partner.coins < pay) return { ok: false, reason: `${partner.name} cannot pay that much right now.`, state };
+  city.resources[good] -= amount;
+  city.resources.coins += pay;
+  partner.stock[good] = (partner.stock[good] || 0) + amount;
+  partner.coins -= pay;
+  city.tradedThisTurn = true;
+  next.actionsLeft -= 1;
+  log(next, `${city.name} sold ${amount} ${good} to ${partner.name} for ${pay} coins.`);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function empireBuy(state, empireId, good, amount = 2) {
+  const next = clone(state);
+  const city = cityOf(next);
+  const partner = empireById(next, empireId);
+  if (!partner) return { ok: false, reason: "Unknown empire city.", state };
+  if (!city.buildings.some((b) => b.type === "market" || b.type === "warehouse")) {
+    return { ok: false, reason: "Build a market or warehouse to trade with the empire.", state };
+  }
+  if (city.tradedThisTurn) return { ok: false, reason: "The city already traded this turn.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  const price = partner.sellPrice[good];
+  if (!price) return { ok: false, reason: `${partner.name} is not selling ${good}.`, state };
+  if ((partner.stock[good] || 0) < amount) return { ok: false, reason: `${partner.name} does not have ${amount} ${good}.`, state };
+  const cost = price * amount;
+  if ((city.resources.coins || 0) < cost) return { ok: false, reason: `Need ${cost} coins.`, state };
+  city.resources.coins -= cost;
+  city.resources[good] = (city.resources[good] || 0) + amount;
+  partner.stock[good] -= amount;
+  partner.coins += cost;
+  city.tradedThisTurn = true;
+  next.actionsLeft -= 1;
+  log(next, `${city.name} bought ${amount} ${good} from ${partner.name} for ${cost} coins.`);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function tickEmpire(state) {
+  for (const city of state.empire || []) {
+    city.stock.wheat = Math.min(40, (city.stock.wheat || 0) + 3);
+    city.stock.timber = Math.min(30, (city.stock.timber || 0) + 2);
+    city.stock.clay = Math.min(24, (city.stock.clay || 0) + 1);
+    city.stock.iron = Math.min(16, (city.stock.iron || 0) + 1);
+    if ((city.stock.pottery || 0) > 2) city.stock.pottery -= 1;
+    if ((city.stock.furniture || 0) > 1) city.stock.furniture -= 1;
+    city.coins = Math.min(140, city.coins + 6);
+  }
 }
 
 export function sellGoods(state) {
@@ -787,7 +905,7 @@ export function cityScore(state, ownerId) {
 }
 
 export function scoreboard(state) {
-  return PLAYERS.map((p) => {
+  return rosterOf(state).map((p) => {
     const city = state.cities[p.id];
     return {
       id: p.id,
@@ -804,7 +922,7 @@ export function scoreboard(state) {
 }
 
 export function familyScore(state) {
-  return Math.round(PLAYERS.reduce((sum, p) => sum + cityScore(state, p.id), 0));
+  return Math.round(rosterOf(state).reduce((sum, p) => sum + cityScore(state, p.id), 0));
 }
 
 export function forecast(state) {
@@ -830,13 +948,14 @@ export function endTurn(state) {
   city.lastChallengeResult = null;
   next.pendingTrivia = null;
   next.triviaRetried = false;
-  next.turnIndex = (next.turnIndex + 1) % PLAYERS.length;
+  const roster = rosterOf(next);
+  next.turnIndex = (next.turnIndex + 1) % roster.length;
   next.actionsLeft = ACTIONS_PER_TURN;
   const seasonNotes = [];
   if (next.turnIndex === 0) {
     next.season += 1;
     seasonNotes.push(`Season ${next.season} begins.`);
-    for (const p of PLAYERS) {
+    for (const p of roster) {
       const c = next.cities[p.id];
       c.seasonsSinceChallenge += 1;
       const result = resolveChallenge(next, c);
@@ -849,9 +968,11 @@ export function endTurn(state) {
         c.seasonsSinceChallenge = 0;
       }
     }
+    tickEmpire(next);
+    seasonNotes.push("Empire cities restocked their markets.");
   }
   bump(next, city);
-  return { ok: true, state: next, notes, seasonNotes, nextPlayer: PLAYERS[next.turnIndex] };
+  return { ok: true, state: next, notes, seasonNotes, nextPlayer: rosterOf(next)[next.turnIndex] };
 }
 
 export function snapshot(state) {

@@ -1,9 +1,13 @@
-export const SAVE_SCHEMA_VERSION = 4;
+export const SAVE_SCHEMA_VERSION = 5;
+export const MAX_PLAYERS = 10;
+export const MIN_PLAYERS = 2;
 export const GAME_ID = "kinstead";
 export const COLS = 8;
 export const ROWS = 10;
 export const ACTIONS_PER_TURN = 5;
 export const WALKER_RANGE = 14;
+
+export const DEFAULT_PLAYER_IDS = ["brother", "sister", "grandma", "mom"];
 
 export const PLAYERS = [
   {
@@ -57,8 +61,95 @@ export const PLAYERS = [
       { level: 2, name: "Market scales", cost: 3, effect: "Family trades cost no fee." },
       { level: 3, name: "Seal of office", cost: 6, effect: "Give your city one extra season on a challenge." }
     ]
+  },
+  {
+    id: "grandpa",
+    name: "Grandpa",
+    role: "Scholar",
+    cityName: "Grandpa's City",
+    blurb: "Keeps stories, schools, and the gods.",
+    color: "#8a5a2b",
+    tools: [
+      { level: 1, name: "Walking cane", cost: 0, effect: "Answer discovery trivia." },
+      { level: 2, name: "Reading glass", cost: 3, effect: "Hide one wrong trivia answer." },
+      { level: 3, name: "Archive key", cost: 6, effect: "Retry a missed question on the same turn." }
+    ]
+  },
+  {
+    id: "dad",
+    name: "Dad",
+    role: "Steward",
+    cityName: "Dad's City",
+    blurb: "Watches wages, trade, and the treasury.",
+    color: "#3f5f8a",
+    tools: [
+      { level: 1, name: "Notebook", cost: 0, effect: "Read labor, ratings, and gods." },
+      { level: 2, name: "Coin purse", cost: 3, effect: "Family trades cost no fee." },
+      { level: 3, name: "City seal", cost: 6, effect: "Give your city one extra season on a challenge." }
+    ]
+  },
+  {
+    id: "aunt",
+    name: "Aunt",
+    role: "Builder",
+    cityName: "Aunt's City",
+    blurb: "Clears land and raises houses.",
+    color: "#a14b6b",
+    tools: [
+      { level: 1, name: "Trowel", cost: 0, effect: "Place buildings in your city." },
+      { level: 2, name: "Level", cost: 3, effect: "Buildings cost 2 fewer coins." },
+      { level: 3, name: "Scaffold", cost: 6, effect: "Help a house evolve one step if its services are ready." }
+    ]
+  },
+  {
+    id: "uncle",
+    name: "Uncle",
+    role: "Explorer",
+    cityName: "Uncle's City",
+    blurb: "Clears wild land and finds ruins.",
+    color: "#4f7a62",
+    tools: [
+      { level: 1, name: "Hatchet", cost: 0, effect: "Explore a ruin in your city." },
+      { level: 2, name: "Field glass", cost: 3, effect: "See a hint before ruin trivia, and +1 contest strength." },
+      { level: 3, name: "Survey kit", cost: 6, effect: "Move one of your buildings to an empty tile." }
+    ]
+  },
+  {
+    id: "cousin",
+    name: "Cousin",
+    role: "Builder",
+    cityName: "Cousin's City",
+    blurb: "Lays roads and workshops.",
+    color: "#7a4f2a",
+    tools: [
+      { level: 1, name: "Mallet", cost: 0, effect: "Place buildings in your city." },
+      { level: 2, name: "Square", cost: 3, effect: "Buildings cost 2 fewer coins." },
+      { level: 3, name: "Crane", cost: 6, effect: "Help a house evolve one step if its services are ready." }
+    ]
+  },
+  {
+    id: "niece",
+    name: "Niece",
+    role: "Explorer",
+    cityName: "Niece's City",
+    blurb: "Clears bush and explores ruins.",
+    color: "#6a4f8a",
+    tools: [
+      { level: 1, name: "Satchel", cost: 0, effect: "Explore a ruin in your city." },
+      { level: 2, name: "Spyglass", cost: 3, effect: "See a hint before ruin trivia, and +1 contest strength." },
+      { level: 3, name: "Map case", cost: 6, effect: "Move one of your buildings to an empty tile." }
+    ]
   }
 ];
+
+export function playerById(id) {
+  return PLAYERS.find((p) => p.id === id);
+}
+
+export function rosterFromIds(ids) {
+  const list = ids?.length ? ids : DEFAULT_PLAYER_IDS;
+  return list.map((id) => playerById(id)).filter(Boolean);
+}
 
 export const GODS = [
   { id: "ceres", name: "Ceres", domain: "Harvest" },
@@ -538,15 +629,45 @@ export const FUTURE_HOOKS = {
   },
   nearbyPlay: {
     enabled: false,
-    permission: ["wifi", "bluetooth", "location"],
+    permission: ["wifi"],
     defaultOn: false,
-    summary: "Optional later: nearby family devices can visit each city. Location, Wi-Fi, and Bluetooth stay off."
+    summary: "Next networking goal: same-Wi-Fi family play on a private network only. No public matchmaking. This version stays pass-and-play on one device."
   },
   crossDeviceSync: {
     enabled: false,
     summary: "Saves carry family id, device id, revision, and updated time so a later version can sync each city."
   }
 };
+
+export const EMPIRE_CITIES = [
+  {
+    id: "ostia",
+    name: "Ostia",
+    blurb: "Harbor city. Buys pottery and furniture, sells wheat and olives.",
+    coins: 90,
+    stock: { wheat: 24, olives: 14, clay: 6, timber: 8, iron: 3, pottery: 4, furniture: 2, oil: 2, weapons: 1 },
+    buyPrice: { pottery: 2, furniture: 4, oil: 4, weapons: 5, wheat: 1, olives: 2 },
+    sellPrice: { wheat: 1, olives: 2, clay: 1, timber: 2, iron: 3, pottery: 3, furniture: 5, oil: 5 }
+  },
+  {
+    id: "capua",
+    name: "Capua",
+    blurb: "Farm and workshop city. Buys oil and weapons, sells clay and timber.",
+    coins: 80,
+    stock: { wheat: 16, olives: 10, clay: 14, timber: 14, iron: 4, pottery: 6, furniture: 3, oil: 1, weapons: 1 },
+    buyPrice: { oil: 4, weapons: 5, furniture: 3, pottery: 2, wheat: 1 },
+    sellPrice: { wheat: 1, olives: 2, clay: 1, timber: 2, iron: 3, pottery: 3, furniture: 5, oil: 5 }
+  },
+  {
+    id: "lugdunum",
+    name: "Lugdunum",
+    blurb: "Northern city. Buys wine-country goods and sells iron and timber.",
+    coins: 85,
+    stock: { wheat: 12, olives: 6, clay: 8, timber: 18, iron: 10, pottery: 3, furniture: 2, oil: 1, weapons: 2 },
+    buyPrice: { pottery: 3, furniture: 4, oil: 5, weapons: 4, wheat: 1 },
+    sellPrice: { wheat: 2, olives: 2, clay: 1, timber: 1, iron: 2, pottery: 3, furniture: 5, oil: 5 }
+  }
+];
 
 export const RESOURCE_KEYS = [
   "wheat",

@@ -1,6 +1,6 @@
-import { FUTURE_HOOKS, GAME_ID, PLAYERS, SAVE_SCHEMA_VERSION } from "./data.js";
+import { FUTURE_HOOKS, GAME_ID, SAVE_SCHEMA_VERSION, rosterFromIds } from "./data.js";
 
-const SAVE_KEY = "kinstead.familySave.v4";
+const SAVE_KEY = "kinstead.familySave.v5";
 const DEVICE_KEY = "kinstead.deviceId";
 
 function uuid() {
@@ -37,11 +37,13 @@ export function wrapSave(state) {
     family: {
       id: state.familyId,
       name: "Our Family",
-      members: PLAYERS.map((p) => p.id),
-      playMode: "one-device-four-cities",
-      visibility: "family-only"
+      members: rosterFromIds(state.rosterIds).map((p) => p.id),
+      playMode: "one-device-family-cities",
+      visibility: "family-only",
+      maxPlayers: 10,
+      nextNetwork: "same-wifi-private-only"
     },
-    cities: PLAYERS.map((p) => ({
+    cities: rosterFromIds(state.rosterIds).map((p) => ({
       ownerId: p.id,
       cityName: state.cities[p.id].name,
       revision: state.cities[p.id].revision

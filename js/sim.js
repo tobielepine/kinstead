@@ -497,8 +497,77 @@ export function citySentiment(city) {
   const houses = city.buildings.filter((b) => b.type === "housing");
   const fun = houses.filter((h) => (h.services?.entertainment || 0) > 0).length;
   if (houses.length && fun / houses.length >= 0.5) sentiment += 4;
+  if ((city.luxury || 0) >= 60) sentiment += 4;
+  if ((city.poverty || 0) >= 55) sentiment -= 8;
+  if ((city.luxury || 0) >= 55 && (city.poverty || 0) >= 50) sentiment -= 6;
   city.sentiment = Math.max(0, Math.min(100, Math.round(sentiment)));
   return city.sentiment;
+}
+
+export function updateLuxuryPoverty(city, notes) {
+  const houses = city.buildings.filter((b) => b.type === "housing");
+  const labor = laborReport(city);
+  const rich = houses.filter((h) => (h.level || 0) >= 7).length;
+  const poor = houses.filter((h) => (h.level || 0) <= 3).length;
+  let luxury = 8 + rich * 14;
+  luxury += Math.min(12, city.resources.furniture || 0);
+  luxury += Math.min(12, (city.resources.oil || 0) * 2);
+  if (city.buildings.some((b) => b.type === "garden")) luxury += 6;
+  if (houses.some((h) => (h.services?.entertainment || 0) > 0)) luxury += 8;
+  if (city.wageRate === "high") luxury += 4;
+  city.luxury = Math.max(0, Math.min(100, Math.round(luxury)));
+
+  let poverty = 12 + poor * 9 + labor.unemployed * 2;
+  if ((city.resources.food || 0) < 4) poverty += 16;
+  if (city.wageRate === "low") poverty += 10;
+  if (city.taxRate === "harsh" || city.taxRate === "high") poverty += 8;
+  if ((city.crime || 0) >= 5) poverty += 8;
+  if (city.health <= 3) poverty += 8;
+  city.poverty = Math.max(0, Math.min(100, Math.round(poverty)));
+
+  if (city.poverty >= 55) {
+    city.health = Math.max(0, city.health - 1);
+    city.crime = Math.min(10, (city.crime || 0) + 1);
+    notes.push(`Poverty is hurting health and safety in ${city.name}.`);
+  }
+  if (city.luxury >= 60) {
+    notes.push(`Luxury is lifting trade and pride in ${city.name}.`);
+  }
+  if (city.luxury >= 55 && city.poverty >= 50) {
+    city.unrest = Math.min(10, city.unrest + 1);
+    notes.push(`The gap between luxury and poverty is stirring unrest in ${city.name}.`);
+  }
+}
+
+export function recordHistory(state, city) {
+  const labor = laborReport(city);
+  const houses = city.buildings.filter((b) => b.type === "housing");
+  city.history = city.history || [];
+  city.history.push({
+    season: state.season,
+    population: city.population,
+    food: city.resources.food || 0,
+    wheat: city.resources.wheat || 0,
+    coins: city.resources.coins || 0,
+    health: city.health,
+    water: city.sanitation || 0,
+    education: houses.length ? houses.filter((h) => (h.services?.education || 0) > 0).length : 0,
+    employed: labor.employed,
+    unemployed: labor.unemployed,
+    industry: (city.resources.pottery || 0) + (city.resources.furniture || 0) + (city.resources.oil || 0) + (city.resources.weapons || 0),
+    farm: (city.resources.wheat || 0) + (city.resources.olives || 0),
+    trade: city.resources.coins || 0,
+    goods: (city.resources.pottery || 0) + (city.resources.furniture || 0) + (city.resources.oil || 0),
+    tax: city.resources.coins || 0,
+    entertainment: houses.filter((h) => (h.services?.entertainment || 0) > 0).length,
+    construction: city.buildings.length,
+    fire: city.risk || 0,
+    luxury: city.luxury || 0,
+    poverty: city.poverty || 0,
+    gods: city.godMood || 50,
+    sentiment: city.sentiment || 50
+  });
+  city.history = city.history.slice(-24);
 }
 
 export function migrate(city, notes) {
@@ -553,7 +622,10 @@ export function cityRatings(city) {
     jobs: Math.max(0, Object.values(city.laborNeeded || {}).reduce((s, n) => s + n, 0) - labor.employed),
     labor,
     avgLevel: Math.round(avgLevel * 10) / 10,
-    crime: city.crime || 0
+    crime: city.crime || 0,
+    luxury: city.luxury || 0,
+    poverty: city.poverty || 0,
+    fire: city.risk || 0
   };
 }
 
@@ -569,7 +641,9 @@ export function tickCity(state, city) {
   computeHouseServices(city);
   updateHealthCrime(city, notes);
   collectTaxesAndWages(city, notes);
+  updateLuxuryPoverty(city, notes);
   migrate(city, notes);
+  recordHistory(state, city);
   city.health = Math.max(0, Math.min(10, city.health));
   city.unrest = Math.max(0, Math.min(10, city.unrest));
   city.resources.food = (city.resources.wheat || 0) + (city.resources.olives || 0);

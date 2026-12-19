@@ -1,4 +1,6 @@
-import { BUILDINGS, GODS, HOUSE_LEVELS, LABOR_CATS, PLAYERS, TAX_RATES, TECHS, WAGE_RATES } from "./data.js";
+import { BUILDINGS, DEFAULT_PLAYER_IDS, GODS, HOUSE_LEVELS, LABOR_CATS, MAX_PLAYERS, MIN_PLAYERS, PLAYERS, TAX_RATES, TECHS, WAGE_RATES, rosterFromIds } from "./data.js";
+import { tileArt } from "./art.js";
+import { ADVISORS, advisorReport, graphSvg } from "./advisors.js";
 import {
   answerTrivia,
   availableBuildings,
@@ -6,8 +8,11 @@ import {
   bumpLabor,
   buyFood,
   cancelTrivia,
+  clearLand,
   conquerCity,
   contestStrength,
+  empireBuy,
+  empireSell,
   endTurn,
   evolveHouseNow,
   familyTrade,
@@ -40,7 +45,7 @@ const TABS = [
 ];
 
 const BUILD_GROUPS = [
-  { name: "Roads and housing", ids: ["road", "housing", "garden"] },
+  { name: "Land, roads, housing", ids: ["clear", "road", "housing", "garden"] },
   { name: "Food", ids: ["wheat", "olives", "granary", "market"] },
   { name: "Industry", ids: ["claypit", "timberyard", "ironmine", "pottery", "furniture", "oilworks", "weaponsmith", "warehouse"] },
   { name: "Water and safety", ids: ["well", "fountain", "prefecture", "engineer"] },
@@ -54,13 +59,20 @@ export function createUi(root, api) {
     screen: "title",
     tab: "city",
     selected: null,
-    buildType: "road",
+    buildType: "clear",
     movingFrom: null,
     familyTarget: "sister",
+    empireTarget: "ostia",
     message: "",
     passDevice: false,
-    godPick: "ceres"
+    godPick: "ceres",
+    advisor: "overview",
+    setupIds: [...DEFAULT_PLAYER_IDS]
   };
+
+  function roster() {
+    return rosterFromIds(api.state?.rosterIds || view.setupIds);
+  }
 
   function setState(next, message = "") {
     api.state = next;
@@ -78,30 +90,43 @@ export function createUi(root, api) {
     setState(result.state, result.message || "");
   }
 
-  function tileLabel(building) {
-    if (!building) return "";
-    if (building.type === "housing") return HOUSE_LEVELS[building.level || 0].short;
-    if (building.type === "temple") return GODS.find((g) => g.id === building.god)?.name.slice(0, 4) || "Temp";
-    return BUILDINGS[building.type].short;
-  }
-
   function renderTitle() {
     const saved = api.hasSave();
     root.innerHTML = `
       <main class="screen">
         <section class="hero">
           <h1>Kinstead</h1>
-          <p>Four family cities. Each player runs a Caesar-style city: roads, evolving houses, labor, raw goods, food, shows, policing, festivals, health, taxes, trade, and the five gods.</p>
-          <p>Play together on this device. No public matchmaking, no public chat, no stranger play.</p>
+          <p>Up to 10 family cities. Each player clears bush, lays roads, and raises a Caesar-style city of houses, factories, plaza, gardens, and civic buildings.</p>
+          <p>Play together on this device. Family only. No public matchmaking, no public chat, no stranger play.</p>
         </section>
         <div class="stack">
-          <button class="primary" data-act="new">New family game</button>
+          <button class="primary" data-act="setup">New family game</button>
           <button class="good" data-act="continue" ${saved ? "" : "disabled"}>Continue saved cities</button>
           <button data-act="help">How to play</button>
         </div>
         <section class="card" style="padding:14px">
-          <p><b>Sensors stay off.</b> Camera, location, Wi-Fi, and Bluetooth are not used.</p>
+          <p><b>Same Wi-Fi play is next.</b> It will stay on the private family network only. This version is pass-and-play. Sensors stay off.</p>
         </section>
+      </main>
+    `;
+  }
+
+  function renderSetup() {
+    root.innerHTML = `
+      <main class="screen">
+        <section class="hero">
+          <h1>Who is playing?</h1>
+          <p>Choose ${MIN_PLAYERS} to ${MAX_PLAYERS} family members. Each gets their own city. Default is Brother, Sister, Grandma, and Mom.</p>
+        </section>
+        <div class="stack">
+          ${PLAYERS.map((p) => {
+            const on = view.setupIds.includes(p.id);
+            return `<button data-toggle="${p.id}" class="${on ? "primary" : ""}">${on ? "Playing" : "Add"} · ${p.name}</button>`;
+          }).join("")}
+        </div>
+        <p>${view.setupIds.length} selected</p>
+        <button class="primary" data-act="new" ${view.setupIds.length < MIN_PLAYERS || view.setupIds.length > MAX_PLAYERS ? "disabled" : ""}>Start ${view.setupIds.length} cities</button>
+        <button data-act="title">Back</button>
       </main>
     `;
   }
@@ -114,7 +139,7 @@ export function createUi(root, api) {
           <p>Each person takes a turn in their own city. Roads cost no action. Other buildings use one of 5 actions.</p>
         </section>
         <section class="card stack" style="padding:14px">
-          <p>Lay roads, then lots, wells, farms, granaries, and markets. Houses evolve from tents to palaces when water, food, religion, goods, shows, health, and schools reach them.</p>
+          <p>Clear bush first, then lay roads, lots, wells, farms, granaries, and markets. Houses evolve from tents to palaces when water, food, religion, goods, shows, health, and schools reach them.</p>
           <p>Workers come from the population. Set labor priority, wages, and taxes on the Advise tab. Newcomers arrive when sentiment, jobs, and living standards are good, and they leave when those fail.</p>
           <p>Clay becomes pottery, timber becomes furniture, olives become oil, iron becomes weapons. Temples and festivals keep Ceres, Neptune, Mercury, Mars, and Venus happy.</p>
           <button class="primary" data-act="title">Back</button>
@@ -128,22 +153,14 @@ export function createUi(root, api) {
     const snap = snapshot(state);
     const city = snap.city;
     const player = snap.player;
-    const others = PLAYERS.filter((p) => p.id !== player.id);
+    const others = roster().filter((p) => p.id !== player.id);
     if (!others.some((p) => p.id === view.familyTarget)) view.familyTarget = others[0].id;
     const r = city.resources;
     const tiles = city.tiles
       .map((tile) => {
         const building = city.buildings.find((b) => b.x === tile.x && b.y === tile.y);
         const selected = view.selected && view.selected.x === tile.x && view.selected.y === tile.y;
-        const classes = [
-          "tile",
-          tile.terrain,
-          building?.type === "road" ? "road" : "",
-          tile.siteId && !tile.explored ? "ruin" : "",
-          selected ? "selected" : ""
-        ].join(" ");
-        const label = building ? tileLabel(building) : tile.siteId && !tile.explored ? "Ruin" : tile.terrain === "water" ? "" : tile.terrain === "fertile" ? "·" : "";
-        return `<button class="${classes}" data-tile="${tile.x},${tile.y}">${label}</button>`;
+        return `<button class="tile ${selected ? "selected" : ""}" data-tile="${tile.x},${tile.y}" aria-label="${building ? BUILDINGS[building.type].name : tile.bush ? "Bush" : tile.terrain}">${tileArt(tile, building)}</button>`;
       })
       .join("");
 
@@ -173,6 +190,8 @@ export function createUi(root, api) {
             <span>Gods ${snap.ratings.gods}</span>
             <span>Jobs ${snap.ratings.jobs}</span>
             <span>Houses ${snap.ratings.avgLevel}</span>
+            <span>Luxury ${snap.ratings.luxury}</span>
+            <span>Poverty ${snap.ratings.poverty}</span>
           </div>
         </div>
         ${city.lastChallengeResult ? `<div class="banner ${city.lastChallengeResult.outcome}">${city.lastChallengeResult.text}</div>` : ""}
@@ -205,6 +224,12 @@ export function createUi(root, api) {
           <div class="stack">
             ${group.ids
               .map((id) => {
+                if (id === "clear") {
+                  return `<button class="build-btn ${view.buildType === "clear" ? "primary" : ""}" data-build="clear">
+                    <span>Clear land<br><small>Cut bush so roads and buildings can go here.</small></span>
+                    <span>1a</span>
+                  </button>`;
+                }
                 const b = buildings[id];
                 return `<button class="build-btn ${view.buildType === id ? "primary" : ""}" data-build="${id}" ${b.locked ? "disabled" : ""}>
                   <span>${b.name}${b.locked ? " · locked" : ""}<br><small>${b.desc}</small></span>
@@ -218,10 +243,15 @@ export function createUi(root, api) {
     }
     if (view.tab === "advise") {
       const labor = snap.ratings.labor;
+      const report = advisorReport(city, view.advisor);
       return `
         <h2>City advisors</h2>
+        <div class="advisor-nav">${ADVISORS.map((a) => `<button data-advisor="${a.id}" class="${view.advisor === a.id ? "primary" : ""}">${a.name}</button>`).join("")}</div>
+        <h3>${report.title}</h3>
+        <div class="stat-grid">${report.stats.map(([label, value]) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`).join("")}</div>
+        ${graphSvg(city.history, report.series)}
+        <p>${report.effects}</p>
         <p>${forecast(state)}</p>
-        <p>Sentiment <b>${snap.ratings.sentiment}</b>. Workers ${labor.employed}/${labor.available}. Unemployed ${labor.unemployed}.</p>
         <p>Tax: <b>${TAX_RATES[city.taxRate].name}</b></p>
         <div class="row">${Object.values(TAX_RATES).map((t) => `<button data-tax="${t.id}" class="${city.taxRate === t.id ? "primary" : ""}">${t.name}</button>`).join("")}</div>
         <p>Wages: <b>${WAGE_RATES[city.wageRate].name}</b></p>
@@ -233,7 +263,6 @@ export function createUi(root, api) {
           return `<div class="labor-row"><span>${cat.name} ${got}/${need}</span><button data-labor="${cat.id}" data-dir="-1">-</button><b>${city.laborPriority[cat.id]}</b><button data-labor="${cat.id}" data-dir="1">+</button></div>`;
         }).join("")}
         <h3>Gods</h3>
-        <div class="ratings">${GODS.map((g) => `<span>${g.name} ${city.gods[g.id]}</span>`).join("")}</div>
         <div class="row">${GODS.map((g) => `<button data-god="${g.id}" class="${view.godPick === g.id ? "primary" : ""}">${g.name}</button>`).join("")}</div>
         <div class="stack" style="margin-top:10px">
           <button data-act="offer">Offer wheat to ${GODS.find((g) => g.id === view.godPick).name}</button>
@@ -251,7 +280,7 @@ export function createUi(root, api) {
       return `
         <h2>Family cities</h2>
         <p>Strength: you ${snap.strength}, them ${contestStrength(state, target.ownerId)}.</p>
-        <div class="row">${PLAYERS.filter((p) => p.id !== snap.player.id).map((p) => `<button data-target="${p.id}" class="${view.familyTarget === p.id ? "primary" : ""}">${p.name}</button>`).join("")}</div>
+        <div class="row">${roster().filter((p) => p.id !== snap.player.id).map((p) => `<button data-target="${p.id}" class="${view.familyTarget === p.id ? "primary" : ""}">${p.name}</button>`).join("")}</div>
         <div class="city-mini"><b>${target.name}</b><p>People ${target.population} · Mood ${target.sentiment} · Coins ${target.resources.coins}</p></div>
         <div class="stack">
           <button data-act="trade-pottery-wheat">Trade 2 pottery for 2 wheat</button>
@@ -261,6 +290,21 @@ export function createUi(root, api) {
           <button class="warn" data-act="conquer">Conquer ${target.name}</button>
           <button data-act="break">Break tribute</button>
         </div>
+        <h2>Empire trade</h2>
+        <p>Computer cities buy and sell even when only a few family players are here.</p>
+        <div class="row">${(state.empire || []).map((c) => `<button data-empire="${c.id}" class="${view.empireTarget === c.id ? "primary" : ""}">${c.name}</button>`).join("")}</div>
+        ${(() => {
+          const partner = (state.empire || []).find((c) => c.id === view.empireTarget) || state.empire?.[0];
+          if (!partner) return "";
+          return `<div class="city-mini"><b>${partner.name}</b><p>${partner.blurb}</p><p>Wheat ${partner.stock.wheat} · Timber ${partner.stock.timber} · Iron ${partner.stock.iron} · Pottery ${partner.stock.pottery} · Coins ${partner.coins}</p></div>
+          <div class="stack">
+            <button data-act="empire-sell-pottery">Sell 2 pottery to ${partner.name}</button>
+            <button data-act="empire-sell-furniture">Sell 2 furniture to ${partner.name}</button>
+            <button data-act="empire-buy-wheat">Buy 2 wheat from ${partner.name}</button>
+            <button data-act="empire-buy-timber">Buy 2 timber from ${partner.name}</button>
+            <button data-act="empire-buy-iron">Buy 2 iron from ${partner.name}</button>
+          </div>`;
+        })()}
         <h2>Family scoreboard</h2>
         ${snap.scoreboard.map((row, i) => `<div class="score-row"><b>${i + 1}</b><span>${row.cityName}<br><small>${row.population} people · mood ${row.sentiment}</small></span><b>${row.score}</b></div>`).join("")}
       `;
@@ -322,7 +366,7 @@ export function createUi(root, api) {
   }
 
   function passHtml() {
-    const next = PLAYERS[api.state.turnIndex];
+    const next = roster()[api.state.turnIndex];
     return `<div class="overlay"><div class="card"><h2>Pass the device</h2><p>Hand Kinstead to <b>${next.name}</b>.</p><button class="primary" data-act="ready" style="width:100%">${next.name} is ready</button></div></div>`;
   }
 
@@ -335,7 +379,8 @@ export function createUi(root, api) {
       return;
     }
     if (view.tab === "build") {
-      act(placeBuilding(state, view.buildType, x, y));
+      if (view.buildType === "clear") act(clearLand(state, x, y));
+      else act(placeBuilding(state, view.buildType, x, y));
       return;
     }
     render();
@@ -343,6 +388,7 @@ export function createUi(root, api) {
 
   function render() {
     if (view.screen === "title") renderTitle();
+    else if (view.screen === "setup") renderSetup();
     else if (view.screen === "help") renderHelp();
     else renderPlay();
   }
@@ -351,12 +397,27 @@ export function createUi(root, api) {
     const btn = event.target.closest("button");
     if (!btn) return;
     const state = api.state;
+    if (btn.dataset.act === "setup") {
+      view.screen = "setup";
+      render();
+      return;
+    }
+    if (btn.dataset.toggle) {
+      const id = btn.dataset.toggle;
+      if (view.setupIds.includes(id)) {
+        if (view.setupIds.length > MIN_PLAYERS) view.setupIds = view.setupIds.filter((x) => x !== id);
+      } else if (view.setupIds.length < MAX_PLAYERS) {
+        view.setupIds = [...view.setupIds, id];
+      }
+      render();
+      return;
+    }
     if (btn.dataset.act === "new") {
-      api.newGame();
+      api.newGame(view.setupIds);
       view.screen = "play";
       view.tab = "build";
-      view.buildType = "road";
-      view.message = "Brother begins. Lay roads first.";
+      view.buildType = "clear";
+      view.message = `${roster()[0].name} begins. Clear bush first.`;
       render();
       return;
     }
@@ -389,13 +450,18 @@ export function createUi(root, api) {
     if (btn.dataset.build) {
       view.buildType = btn.dataset.build;
       view.tab = "build";
-      view.message = `Tap land to place ${BUILDINGS[view.buildType].name.toLowerCase()}.`;
+      view.message = view.buildType === "clear" ? "Tap bush to clear the land." : `Tap cleared land to place ${BUILDINGS[view.buildType].name.toLowerCase()}.`;
       render();
       return;
     }
     if (btn.dataset.tax) return act(setTaxRate(state, btn.dataset.tax));
     if (btn.dataset.wage) return act(setWageRate(state, btn.dataset.wage));
     if (btn.dataset.labor) return act(bumpLabor(state, btn.dataset.labor, Number(btn.dataset.dir)));
+    if (btn.dataset.advisor) {
+      view.advisor = btn.dataset.advisor;
+      render();
+      return;
+    }
     if (btn.dataset.god) {
       view.godPick = btn.dataset.god;
       render();
@@ -403,6 +469,11 @@ export function createUi(root, api) {
     }
     if (btn.dataset.target) {
       view.familyTarget = btn.dataset.target;
+      render();
+      return;
+    }
+    if (btn.dataset.empire) {
+      view.empireTarget = btn.dataset.empire;
       render();
       return;
     }
@@ -426,6 +497,11 @@ export function createUi(root, api) {
       },
       "upgrade-tool": () => upgradeTool(state),
       "trade-pottery-wheat": () => familyTrade(state, target, "pottery", "wheat"),
+      "empire-sell-pottery": () => empireSell(state, view.empireTarget, "pottery", 2),
+      "empire-sell-furniture": () => empireSell(state, view.empireTarget, "furniture", 2),
+      "empire-buy-wheat": () => empireBuy(state, view.empireTarget, "wheat", 2),
+      "empire-buy-timber": () => empireBuy(state, view.empireTarget, "timber", 2),
+      "empire-buy-iron": () => empireBuy(state, view.empireTarget, "iron", 2),
       "aid-wheat": () => sendAid(state, target, "wheat"),
       "move-people": () => movePeople(state, target),
       fight: () => fightCity(state, target),
@@ -450,7 +526,7 @@ export function createUi(root, api) {
       ready: () => {
         view.passDevice = false;
         view.tab = "city";
-        view.message = `${PLAYERS[api.state.turnIndex].name}'s turn.`;
+        view.message = `${roster()[api.state.turnIndex].name}'s turn.`;
         render();
         return null;
       }

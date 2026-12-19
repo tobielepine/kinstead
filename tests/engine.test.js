@@ -1,29 +1,44 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNewGame, endTurn, placeBuilding, setTaxRate } from "../js/engine.js";
-import { HOUSE_LEVELS } from "../js/data.js";
+import { clearLand, createNewGame, endTurn, placeBuilding, setTaxRate } from "../js/engine.js";
+import { HOUSE_LEVELS, PLAYERS } from "../js/data.js";
 import { wrapSave } from "../js/save.js";
 
-function givePop(state) {
-  return state;
+function clearIfNeeded(state, x, y) {
+  const tile = state.cities.brother.tiles[y * 8 + x];
+  if (!tile.bush) return state;
+  state.actionsLeft = 5;
+  const result = clearLand(state, x, y);
+  assert.equal(result.ok, true, result.reason);
+  return result.state;
 }
 
-test("four separate cities start independent", () => {
-  const state = createNewGame();
+test("family roster supports up to 10 separate cities", () => {
+  assert.equal(PLAYERS.length, 10);
+  const state = createNewGame(PLAYERS.map((p) => p.id));
+  assert.equal(state.rosterIds.length, 10);
+  assert.equal(Object.keys(state.cities).length, 10);
   const placed = placeBuilding(state, "road", 0, 0);
   assert.equal(placed.ok, true);
   assert.equal(placed.state.cities.brother.buildings.length, 1);
-  assert.equal(placed.state.cities.sister.buildings.length, 0);
+  assert.equal(placed.state.cities.niece.buildings.length, 0);
 });
 
-test("roads do not spend an action and houses can be placed", () => {
+test("bush must be cleared before housing", () => {
+  let state = createNewGame();
+  const blocked = placeBuilding(state, "housing", 1, 0);
+  assert.equal(blocked.ok, false);
+  state = clearIfNeeded(state, 1, 0);
+  const housed = placeBuilding(state, "housing", 1, 0);
+  assert.equal(housed.ok, true, housed.reason);
+});
+
+test("roads do not spend an action and clear their tile", () => {
   let state = createNewGame();
   const actions = state.actionsLeft;
   state = placeBuilding(state, "road", 1, 1).state;
   assert.equal(state.actionsLeft, actions);
-  state = placeBuilding(state, "housing", 1, 0).state;
-  assert.equal(state.cities.brother.buildings.some((b) => b.type === "housing"), true);
-  assert.ok(state.cities.brother.population >= 2);
+  assert.equal(state.cities.brother.tiles[1 * 8 + 1].bush, false);
 });
 
 test("a staffed food loop can evolve housing past a tent", () => {
@@ -41,6 +56,7 @@ test("a staffed food loop can evolve housing past a tent", () => {
     ["temple", 5, 5]
   ];
   for (const [type, x, y] of plan) {
+    if (type !== "road") state = clearIfNeeded(state, x, y);
     state.actionsLeft = 5;
     const result = placeBuilding(state, type, x, y);
     assert.equal(result.ok, true, result.reason);
@@ -60,9 +76,11 @@ test("high tax can be set on one city only", () => {
   assert.equal(state.cities.sister.taxRate, "normal");
 });
 
-test("save envelope keeps sensors off", () => {
+test("save envelope keeps sensors off and family-only", () => {
   const wrapped = wrapSave(createNewGame());
-  assert.equal(wrapped.schemaVersion, 4);
+  assert.equal(wrapped.schemaVersion, 5);
   assert.equal(wrapped.sensors.cameraEnabled, false);
+  assert.equal(wrapped.family.visibility, "family-only");
+  assert.equal(wrapped.family.maxPlayers, 10);
   assert.equal(wrapped.cities.length, 4);
 });

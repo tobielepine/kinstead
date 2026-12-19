@@ -1,0 +1,487 @@
+function svg(inner) {
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">${inner}</svg>`;
+}
+
+function dirt(fill = "#c9a66a") {
+  return `<rect width="64" height="64" fill="${fill}"/>`;
+}
+
+function bushArt() {
+  return svg(`
+    ${dirt("#5f8a3c")}
+    <path d="M6 50c4-18 10-28 16-22 3-12 14-14 18-4 8-8 18-2 18 10 6 2 8 12 2 16H8c-4-2-4-8-2-10z" fill="#2d5a22"/>
+    <path d="M10 48c6-14 12-20 18-14 4-10 12-10 16-2 6-6 14 0 14 10H12z" fill="#3f7a2c"/>
+    <path d="M18 46c2-8 6-12 10-8M34 42c2-8 6-10 10-6" stroke="#1f4318" stroke-width="2" fill="none"/>
+    <circle cx="22" cy="34" r="2.4" fill="#c43b32"/>
+    <circle cx="40" cy="30" r="2.2" fill="#e0b13a"/>
+    <circle cx="48" cy="40" r="2" fill="#c43b32"/>
+    <path d="M14 54h8M42 54h10" stroke="#3d6b28" stroke-width="2"/>
+  `);
+}
+
+function clearedArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <ellipse cx="18" cy="46" rx="7" ry="4" fill="#8a6234"/>
+    <ellipse cx="18" cy="44" rx="5" ry="2.5" fill="#d8b57a"/>
+    <path d="M16 44v-8M20 44v-6" stroke="#6b4420" stroke-width="2"/>
+    <ellipse cx="42" cy="38" rx="6" ry="3.5" fill="#8a6234"/>
+    <path d="M40 38v-7" stroke="#6b4420" stroke-width="2"/>
+    <path d="M8 22c10 4 16-2 24 2s16-3 24 1" stroke="#a67c45" stroke-width="2" fill="none"/>
+    <path d="M28 52l8-10 4 3" stroke="#7a5a32" stroke-width="2" fill="none"/>
+    <circle cx="50" cy="50" r="2" fill="#8a6234"/>
+  `);
+}
+
+function fertileArt() {
+  return svg(`
+    ${dirt("#b8924a")}
+    <path d="M6 18h52M6 28h52M6 38h52M6 48h52" stroke="#e0c15a" stroke-width="4"/>
+    <path d="M10 16v36M22 16v36M34 16v36M46 16v36" stroke="#d4b04a" stroke-width="1.5"/>
+    <path d="M12 18c2-6 4-6 6 0M24 28c2-6 4-6 6 0M36 38c2-6 4-6 6 0" stroke="#f0d878" stroke-width="1.5" fill="none"/>
+  `);
+}
+
+function waterArt() {
+  return svg(`
+    <rect width="64" height="64" fill="#2f7fa3"/>
+    <path d="M-2 18c8 8 16-8 24 0s16-8 24 0 16-8 22 0" fill="none" stroke="#d4f1fb" stroke-width="3"/>
+    <path d="M-2 32c8 8 16-8 24 0s16-8 24 0 16-8 22 0" fill="none" stroke="#9fd4ea" stroke-width="3"/>
+    <path d="M-2 46c8 8 16-8 24 0s16-8 24 0 16-8 22 0" fill="none" stroke="#6fb8d4" stroke-width="3"/>
+    <ellipse cx="48" cy="14" rx="6" ry="2" fill="#bfe6f4"/>
+  `);
+}
+
+function hillArt() {
+  return svg(`
+    ${dirt("#a8b56e")}
+    <path d="M2 54 L20 16 L34 38 L46 20 L62 54 Z" fill="#7d6a4c"/>
+    <path d="M20 16 L26 28 L16 30 Z" fill="#efe6d2"/>
+    <path d="M46 20 L50 30 L42 30 Z" fill="#d9d0bc"/>
+    <path d="M8 54h48" stroke="#5c4d3e" stroke-width="2"/>
+  `);
+}
+
+function ruinArt() {
+  return svg(`
+    ${dirt("#b39a72")}
+    <rect x="10" y="30" width="9" height="22" fill="#8a8172"/>
+    <rect x="27" y="16" width="9" height="36" fill="#9c9284"/>
+    <rect x="45" y="34" width="9" height="18" fill="#746c60"/>
+    <rect x="8" y="26" width="13" height="5" fill="#5f584e"/>
+    <rect x="25" y="12" width="13" height="5" fill="#5f584e"/>
+    <path d="M30 16l6 10" stroke="#5f584e" stroke-width="2"/>
+    <rect x="14" y="50" width="36" height="4" fill="#6f675c"/>
+  `);
+}
+
+function plazaArt() {
+  return svg(`
+    <rect width="64" height="64" fill="#d7c39a"/>
+    <rect x="4" y="4" width="56" height="56" fill="#cbb48a" stroke="#7a6240" stroke-width="2"/>
+    <path d="M4 20h56M4 44h56M20 4v56M44 4v56" stroke="#b89a68" stroke-width="1.5"/>
+    <circle cx="32" cy="32" r="12" fill="#6aa8c0" stroke="#efe6d2" stroke-width="2"/>
+    <circle cx="32" cy="32" r="4" fill="#eaf7fb"/>
+    <path d="M32 20v-6M32 44v6" stroke="#d7f1fb" stroke-width="2"/>
+    <rect x="8" y="8" width="6" height="6" fill="#8a7048"/>
+    <rect x="50" y="50" width="6" height="6" fill="#8a7048"/>
+  `);
+}
+
+function roadArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="0" y="16" width="64" height="32" fill="#7d7568"/>
+    <rect x="16" y="0" width="32" height="64" fill="#7d7568"/>
+    <rect x="2" y="20" width="10" height="8" rx="1" fill="#9a9184"/>
+    <rect x="16" y="20" width="10" height="8" rx="1" fill="#8d8478"/>
+    <rect x="30" y="20" width="10" height="8" rx="1" fill="#9a9184"/>
+    <rect x="44" y="20" width="10" height="8" rx="1" fill="#8d8478"/>
+    <rect x="20" y="4" width="10" height="8" rx="1" fill="#9a9184"/>
+    <rect x="34" y="4" width="10" height="8" rx="1" fill="#8d8478"/>
+    <rect x="20" y="36" width="10" height="8" rx="1" fill="#8d8478"/>
+    <rect x="34" y="36" width="10" height="8" rx="1" fill="#9a9184"/>
+    <rect x="20" y="50" width="10" height="8" rx="1" fill="#9a9184"/>
+    <rect x="34" y="50" width="10" height="8" rx="1" fill="#8d8478"/>
+  `);
+}
+
+function houseArt(level = 0) {
+  const base = dirt("#c4a066");
+  if (level <= 0) {
+    return svg(`${base}
+      <path d="M10 48 L32 20 L54 48 Z" fill="#d2b07a" stroke="#6b4420" stroke-width="2"/>
+      <path d="M32 20 L32 48" stroke="#6b4420" stroke-width="2"/>
+      <path d="M18 48h28" stroke="#8a6234" stroke-width="2"/>
+      <path d="M14 50 L8 56M50 50 L56 56" stroke="#6b4420" stroke-width="2"/>`);
+  }
+  if (level === 1) {
+    return svg(`${base}
+      <path d="M6 50 L32 14 L58 50 Z" fill="#c9a36a" stroke="#6b4420" stroke-width="2"/>
+      <path d="M16 50 L32 24 L48 50 Z" fill="#efe0b8"/>
+      <path d="M32 14 L32 50" stroke="#6b4420" stroke-width="2"/>
+      <path d="M8 52 L2 58M56 52 L62 58" stroke="#6b4420" stroke-width="2"/>`);
+  }
+  if (level === 2) {
+    return svg(`${base}
+      <path d="M12 50 V32 L34 22 L52 32 V50 Z" fill="#b08958" stroke="#5c3a1c" stroke-width="2"/>
+      <path d="M10 34 L34 18 L54 34" fill="#8a5a2b"/>
+      <rect x="28" y="38" width="8" height="12" fill="#5c3a1c"/>`);
+  }
+  if (level === 3) {
+    return svg(`${base}
+      <rect x="10" y="30" width="44" height="22" fill="#c49a62" stroke="#5c3a1c" stroke-width="2"/>
+      <path d="M6 32 L32 12 L58 32 Z" fill="#8a5a2b"/>
+      <rect x="16" y="36" width="8" height="8" fill="#efe6d2"/>
+      <rect x="40" y="36" width="8" height="8" fill="#efe6d2"/>
+      <rect x="28" y="38" width="8" height="14" fill="#5c3a1c"/>`);
+  }
+  if (level === 4) {
+    return svg(`${base}
+      <rect x="12" y="28" width="40" height="24" fill="#d8b48a" stroke="#6b4420" stroke-width="2"/>
+      <path d="M8 30 L32 12 L56 30 Z" fill="#a14b2a"/>
+      <rect x="18" y="34" width="8" height="8" fill="#7eb0c4"/>
+      <rect x="38" y="34" width="8" height="8" fill="#7eb0c4"/>
+      <rect x="28" y="38" width="8" height="14" fill="#6b4420"/>`);
+  }
+  if (level === 5) {
+    return svg(`${base}
+      <rect x="12" y="26" width="40" height="26" fill="#f0e2c8" stroke="#6b4420" stroke-width="2"/>
+      <path d="M8 28 L32 10 L56 28 Z" fill="#b85a32"/>
+      <rect x="18" y="32" width="8" height="8" fill="#7eb0c4"/>
+      <rect x="38" y="32" width="8" height="8" fill="#7eb0c4"/>
+      <rect x="28" y="36" width="8" height="16" fill="#6b4c8a"/>
+      <rect x="14" y="48" width="36" height="4" fill="#c9a36a"/>`);
+  }
+  if (level === 6) {
+    return svg(`${base}
+      <rect x="10" y="16" width="44" height="38" fill="#efe6d2" stroke="#5c4d3e" stroke-width="2"/>
+      <rect x="10" y="16" width="44" height="8" fill="#9b2f2f"/>
+      <rect x="16" y="28" width="8" height="8" fill="#7eb0c4"/>
+      <rect x="28" y="28" width="8" height="8" fill="#7eb0c4"/>
+      <rect x="40" y="28" width="8" height="8" fill="#7eb0c4"/>
+      <rect x="16" y="40" width="8" height="8" fill="#7eb0c4"/>
+      <rect x="40" y="40" width="8" height="8" fill="#7eb0c4"/>
+      <rect x="28" y="40" width="8" height="14" fill="#3f5f8a"/>`);
+  }
+  if (level === 7) {
+    return svg(`${base}
+      <rect x="8" y="24" width="48" height="30" fill="#fff8ec" stroke="#8a7048" stroke-width="2"/>
+      <path d="M6 26 L32 8 L58 26 Z" fill="#9b2f2f"/>
+      <rect x="14" y="32" width="6" height="22" fill="#d8c39a"/>
+      <rect x="44" y="32" width="6" height="22" fill="#d8c39a"/>
+      <rect x="28" y="36" width="8" height="18" fill="#3f5f8a"/>
+      <rect x="22" y="30" width="8" height="8" fill="#7eb0c4"/>
+      <rect x="34" y="30" width="8" height="8" fill="#7eb0c4"/>`);
+  }
+  return svg(`${base}
+    <rect x="6" y="22" width="52" height="32" fill="#fffdf6" stroke="#c4922a" stroke-width="2"/>
+    <path d="M4 24 L32 6 L60 24 Z" fill="#c4922a"/>
+    <rect x="12" y="30" width="5" height="24" fill="#efe6d2"/>
+    <rect x="24" y="30" width="5" height="24" fill="#efe6d2"/>
+    <rect x="36" y="30" width="5" height="24" fill="#efe6d2"/>
+    <rect x="48" y="30" width="5" height="24" fill="#efe6d2"/>
+    <rect x="28" y="36" width="8" height="18" fill="#3f5f8a"/>
+    <circle cx="32" cy="16" r="3" fill="#fff8ec"/>`);
+}
+
+function wheatArt() {
+  return svg(`
+    ${dirt("#c9a24a")}
+    <rect x="6" y="10" width="52" height="46" fill="#b8923e"/>
+    <path d="M12 50 V18 M22 50 V16 M32 50 V18 M42 50 V16 M52 50 V18" stroke="#f0d878" stroke-width="3"/>
+    <path d="M12 20c-4-6 4-8 4-2M22 18c-4-6 4-8 4-2M32 20c-4-6 4-8 4-2M42 18c-4-6 4-8 4-2" stroke="#f6e7a8" stroke-width="2" fill="none"/>
+  `);
+}
+
+function oliveArt() {
+  return svg(`
+    ${dirt("#b7c48a")}
+    <rect x="18" y="40" width="6" height="14" fill="#6b4420"/>
+    <rect x="40" y="38" width="6" height="16" fill="#6b4420"/>
+    <ellipse cx="21" cy="30" rx="12" ry="14" fill="#3f6b2c"/>
+    <ellipse cx="43" cy="28" rx="12" ry="14" fill="#4f7a32"/>
+    <circle cx="18" cy="28" r="2" fill="#2a2118"/>
+    <circle cx="44" cy="26" r="2" fill="#2a2118"/>
+    <circle cx="24" cy="34" r="2" fill="#2a2118"/>
+  `);
+}
+
+function pitArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <ellipse cx="32" cy="40" rx="22" ry="14" fill="#6b3a22"/>
+    <ellipse cx="32" cy="36" rx="16" ry="9" fill="#b85a32"/>
+    <path d="M18 28 L14 16 M46 28 L50 16" stroke="#8a5a2b" stroke-width="3"/>
+    <rect x="12" y="12" width="8" height="6" fill="#8a8172"/>
+  `);
+}
+
+function timberArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="8" y="38" width="48" height="9" rx="4" fill="#8a5a2b"/>
+    <rect x="12" y="27" width="44" height="9" rx="4" fill="#a56b34"/>
+    <rect x="10" y="16" width="40" height="9" rx="4" fill="#8a5a2b"/>
+    <circle cx="14" cy="42" r="4" fill="#e0c090"/>
+    <circle cx="50" cy="31" r="4" fill="#e0c090"/>
+    <circle cx="16" cy="20" r="4" fill="#e0c090"/>
+  `);
+}
+
+function factoryShell(body, extra) {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="8" y="26" width="40" height="28" fill="${body}" stroke="#3d2a1f" stroke-width="2"/>
+    <rect x="42" y="10" width="10" height="24" fill="#5c4d3e"/>
+    <path d="M44 10c2-6 8-6 8 0" fill="#9aa3a8"/>
+    ${extra}
+  `);
+}
+
+function potteryArt() {
+  return factoryShell("#b85a32", `
+    <ellipse cx="22" cy="42" rx="7" ry="8" fill="#efe0b8"/>
+    <ellipse cx="34" cy="44" rx="6" ry="7" fill="#f4ead7"/>
+    <rect x="14" y="30" width="8" height="6" fill="#7eb0c4"/>
+  `);
+}
+
+function furnitureArt() {
+  return factoryShell("#8a5a2b", `
+    <rect x="14" y="40" width="22" height="4" fill="#e0c090"/>
+    <rect x="16" y="44" width="3" height="8" fill="#e0c090"/>
+    <rect x="31" y="44" width="3" height="8" fill="#e0c090"/>
+    <rect x="18" y="32" width="14" height="8" fill="#d8b48a"/>
+  `);
+}
+
+function oilArt() {
+  return factoryShell("#c4922a", `
+    <circle cx="24" cy="42" r="8" fill="#efe6d2"/>
+    <circle cx="24" cy="42" r="3" fill="#8a5a2b"/>
+    <rect x="34" y="36" width="8" height="12" fill="#e0c15a"/>
+  `);
+}
+
+function weaponArt() {
+  return factoryShell("#5c4d3e", `
+    <rect x="14" y="42" width="22" height="6" fill="#8a8172"/>
+    <path d="M20 42 L34 28" stroke="#d9d0bc" stroke-width="3"/>
+    <rect x="32" y="26" width="8" height="4" fill="#c4922a"/>
+  `);
+}
+
+function ironArt() {
+  return svg(`
+    ${dirt("#8d7a58")}
+    <path d="M8 52 L20 22 L44 22 L56 52 Z" fill="#5c4d3e"/>
+    <path d="M22 52 L32 30 L42 52 Z" fill="#2a2118"/>
+    <rect x="40" y="40" width="14" height="8" fill="#8a8172"/>
+    <circle cx="44" cy="50" r="3" fill="#3d2a1f"/>
+    <circle cx="52" cy="50" r="3" fill="#3d2a1f"/>
+  `);
+}
+
+function granaryArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="14" y="22" width="36" height="32" fill="#d2b07a" stroke="#6b4420" stroke-width="2"/>
+    <path d="M10 24 L32 8 L54 24 Z" fill="#8a5a2b"/>
+    <path d="M20 30h24M20 38h24M20 46h24" stroke="#e0c15a" stroke-width="3"/>
+    <rect x="28" y="40" width="8" height="14" fill="#6b4420"/>
+  `);
+}
+
+function warehouseArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="8" y="24" width="48" height="30" fill="#c9a36a" stroke="#5c3a1c" stroke-width="2"/>
+    <path d="M6 26 L32 10 L58 26 Z" fill="#6b4420"/>
+    <rect x="14" y="32" width="12" height="12" fill="#8a5a2b"/>
+    <rect x="38" y="32" width="12" height="12" fill="#8a5a2b"/>
+    <rect x="28" y="38" width="8" height="16" fill="#3d2a1f"/>
+  `);
+}
+
+function marketArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="6" y="30" width="52" height="24" fill="#efe0b8" stroke="#6b4420" stroke-width="2"/>
+    <path d="M4 30h56l-6-14H10z" fill="#b85a32"/>
+    <path d="M10 16h10v14H10zM24 16h10v14H24zM38 16h10v14H38z" fill="#efe6d2"/>
+    <rect x="12" y="36" width="10" height="10" fill="#e0c15a"/>
+    <rect x="27" y="36" width="10" height="10" fill="#7eb0c4"/>
+    <rect x="42" y="36" width="10" height="10" fill="#d4543a"/>
+  `);
+}
+
+function wellArt(fountain) {
+  return svg(`
+    ${dirt("#c4a066")}
+    <ellipse cx="32" cy="44" rx="18" ry="9" fill="#7a7368"/>
+    <ellipse cx="32" cy="40" rx="13" ry="6" fill="#3f8fb0"/>
+    ${fountain
+      ? `<path d="M32 16 v18" stroke="#d7f1fb" stroke-width="3"/><circle cx="32" cy="14" r="5" fill="#d7f1fb"/><path d="M24 22c4 6 12 6 16 0" stroke="#9fd4ea" stroke-width="2" fill="none"/>`
+      : `<rect x="18" y="18" width="4" height="20" fill="#6b4420"/><rect x="42" y="18" width="4" height="20" fill="#6b4420"/><rect x="16" y="16" width="32" height="4" fill="#6b4420"/><path d="M32 20 v12" stroke="#c9a36a" stroke-width="2"/>`}
+  `);
+}
+
+function gardenArt() {
+  return svg(`
+    ${dirt("#6f9a48")}
+    <path d="M32 8 v48" stroke="#c4a066" stroke-width="6"/>
+    <path d="M8 32 h48" stroke="#c4a066" stroke-width="6"/>
+    <circle cx="18" cy="18" r="7" fill="#d4543a"/>
+    <circle cx="46" cy="18" r="7" fill="#e0b13a"/>
+    <circle cx="18" cy="46" r="7" fill="#c46bb0"/>
+    <circle cx="46" cy="46" r="7" fill="#f4ead7"/>
+    <circle cx="18" cy="18" r="2" fill="#fff8ec"/>
+    <circle cx="46" cy="18" r="2" fill="#fff8ec"/>
+  `);
+}
+
+function templeArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="8" y="28" width="48" height="24" fill="#f4ead7" stroke="#8a7048" stroke-width="2"/>
+    <path d="M4 28 L32 10 L60 28 Z" fill="#c4922a"/>
+    <rect x="14" y="32" width="5" height="20" fill="#d8c39a"/>
+    <rect x="24" y="32" width="5" height="20" fill="#d8c39a"/>
+    <rect x="35" y="32" width="5" height="20" fill="#d8c39a"/>
+    <rect x="45" y="32" width="5" height="20" fill="#d8c39a"/>
+    <rect x="10" y="50" width="44" height="4" fill="#cbb48a"/>
+  `);
+}
+
+function theaterArt(arena) {
+  return svg(`
+    ${dirt("#c4a066")}
+    <ellipse cx="32" cy="36" rx="${arena ? 26 : 22}" ry="16" fill="#d8c39a" stroke="#6b4420" stroke-width="2"/>
+    <ellipse cx="32" cy="38" rx="${arena ? 14 : 10}" ry="8" fill="#8a7048"/>
+    <path d="M10 36 a22 14 0 0 1 44 0" fill="none" stroke="#b85a32" stroke-width="4"/>
+    <path d="M14 32 a18 10 0 0 1 36 0" fill="none" stroke="#efe6d2" stroke-width="2"/>
+  `);
+}
+
+function prefectureArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="12" y="24" width="40" height="28" fill="#3f5f8a" stroke="#1f2f48" stroke-width="2"/>
+    <path d="M10 26 L32 10 L54 26 Z" fill="#2a2118"/>
+    <rect x="28" y="36" width="8" height="16" fill="#efe6d2"/>
+    <circle cx="32" cy="20" r="4" fill="#c4922a"/>
+  `);
+}
+
+function schoolArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="10" y="26" width="44" height="26" fill="#3d7a4a" stroke="#1f3f28" stroke-width="2"/>
+    <path d="M8 28 L32 12 L56 28 Z" fill="#2f5a24"/>
+    <rect x="16" y="32" width="10" height="8" fill="#efe6d2"/>
+    <rect x="38" y="32" width="10" height="8" fill="#efe6d2"/>
+    <rect x="28" y="38" width="8" height="14" fill="#f4ead7"/>
+  `);
+}
+
+function bathArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="8" y="24" width="48" height="28" rx="4" fill="#7eb0c4" stroke="#2f6f8f" stroke-width="2"/>
+    <ellipse cx="32" cy="40" rx="16" ry="8" fill="#d7f1fb"/>
+    <path d="M20 28c4-8 8-8 12 0M32 28c4-8 8-8 12 0" stroke="#eaf7fb" stroke-width="2" fill="none"/>
+  `);
+}
+
+function clinicArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="12" y="22" width="40" height="30" fill="#fff8ec" stroke="#9b2f2f" stroke-width="2"/>
+    <rect x="28" y="28" width="8" height="18" fill="#9b2f2f"/>
+    <rect x="22" y="34" width="20" height="6" fill="#9b2f2f"/>
+  `);
+}
+
+function forumArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="8" y="26" width="48" height="26" fill="#e8d7b0" stroke="#8a7048" stroke-width="2"/>
+    <path d="M6 28 L32 12 L58 28 Z" fill="#8a7048"/>
+    <rect x="14" y="32" width="5" height="20" fill="#cbb48a"/>
+    <rect x="29" y="32" width="5" height="20" fill="#cbb48a"/>
+    <rect x="44" y="32" width="5" height="20" fill="#cbb48a"/>
+  `);
+}
+
+function barracksArt() {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="8" y="26" width="48" height="26" fill="#5c4d3e" stroke="#2a2118" stroke-width="2"/>
+    <path d="M6 28 L32 12 L58 28 Z" fill="#9b2f2f"/>
+    <rect x="16" y="34" width="8" height="8" fill="#efe6d2"/>
+    <rect x="40" y="34" width="8" height="8" fill="#efe6d2"/>
+    <path d="M30 50 L34 34 L38 50" fill="#c4922a"/>
+  `);
+}
+
+function civicArt(color, roof) {
+  return svg(`
+    ${dirt("#c4a066")}
+    <rect x="12" y="26" width="40" height="26" fill="${color}" stroke="#3d2a1f" stroke-width="2"/>
+    <path d="M10 28 L32 12 L54 28 Z" fill="${roof}"/>
+    <rect x="28" y="36" width="8" height="16" fill="#2a2118"/>
+    <rect x="16" y="32" width="8" height="8" fill="#efe6d2"/>
+    <rect x="40" y="32" width="8" height="8" fill="#efe6d2"/>
+  `);
+}
+
+const BUILDING_ART = {
+  road: roadArt,
+  housing: (b) => houseArt(b.level || 0),
+  wheat: wheatArt,
+  olives: oliveArt,
+  claypit: pitArt,
+  timberyard: timberArt,
+  ironmine: ironArt,
+  pottery: potteryArt,
+  furniture: furnitureArt,
+  oilworks: oilArt,
+  weaponsmith: weaponArt,
+  granary: granaryArt,
+  warehouse: warehouseArt,
+  market: marketArt,
+  well: () => wellArt(false),
+  fountain: () => wellArt(true),
+  prefecture: prefectureArt,
+  engineer: () => civicArt("#8a7048", "#5c4d3e"),
+  temple: templeArt,
+  actor: () => civicArt("#6b4c8a", "#3d2a1f"),
+  theater: () => theaterArt(false),
+  gladiator: () => civicArt("#9b2f2f", "#3d2a1f"),
+  amphitheater: () => theaterArt(true),
+  school: schoolArt,
+  library: () => civicArt("#2f6f8f", "#1f3f52"),
+  barber: () => civicArt("#efe6d2", "#b85a32"),
+  baths: bathArt,
+  clinic: clinicArt,
+  hospital: clinicArt,
+  forum: forumArt,
+  senate: forumArt,
+  garden: gardenArt,
+  barracks: barracksArt
+};
+
+export function tileArt(tile, building) {
+  if (building) {
+    const draw = BUILDING_ART[building.type];
+    return draw ? draw(building) : civicArt("#c9a36a", "#8a5a2b");
+  }
+  if (tile.siteId && !tile.explored) return ruinArt();
+  if (tile.terrain === "water") return waterArt();
+  if (tile.terrain === "hill") return hillArt();
+  if (tile.plaza) return plazaArt();
+  if (tile.bush) return bushArt();
+  if (tile.terrain === "fertile") return fertileArt();
+  return clearedArt();
+}
