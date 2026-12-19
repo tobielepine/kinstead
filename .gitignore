@@ -3,3 +3,7 @@ node_modules/
 *.log
 .idea/
 .vscode/
+android/build/
+android/*.keystore
+android/*.jks
+dist/*.apk.idsig

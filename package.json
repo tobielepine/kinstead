@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 4173 --bind 0.0.0.0",
-    "test": "node --test tests/engine.test.js tests/rules.test.js"
+    "test": "node --test tests/engine.test.js tests/rules.test.js",
+    "android": "bash android/build-apk.sh"
   }
 }

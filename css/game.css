@@ -142,13 +142,7 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
   padding: 4px;
   border-radius: 0;
   overflow: hidden;
-}
-.screen.play .map-controls {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  z-index: 2;
-  margin: 0;
+  touch-action: none;
 }
 .screen.play .side-dock {
   min-width: 0;
@@ -298,15 +292,8 @@ button.ghost { background: transparent; border: 2px solid var(--line); }
   border-radius: 18px;
   padding: 8px;
   overflow: auto;
+  touch-action: none;
 }
-.map-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-  align-items: center;
-}
-.map-controls button { min-height: 40px; padding: 6px 10px; font-size: 0.85rem; }
 .map-stage {
   position: relative;
   width: 100%;

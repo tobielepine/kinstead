@@ -96,7 +96,8 @@ export function createUi(root, api) {
     tilePx: 42,
     mapW: 0,
     mapH: 0,
-    drag: null
+    drag: null,
+    pinch: null
   };
 
   function roster() {
@@ -276,14 +277,9 @@ export function createUi(root, api) {
         ${city.lastChallengeResult ? `<div class="banner ${city.lastChallengeResult.outcome}">${city.lastChallengeResult.text}</div>` : ""}
         ${city.challenge ? `<div class="banner challenge"><b>${city.challenge.title}.</b> ${city.challenge.text}</div>` : ""}
         ${view.message ? `<div class="banner">${view.message}</div>` : ""}
-        <p class="rotate-hint">Turn the device sideways. Drag the map to pan.</p>
+        <p class="rotate-hint">Turn the device sideways. Drag with a finger to pan. Pinch to zoom.</p>
         <div class="play-layout">
           <div class="map-wrap" id="map-view">
-            <div class="map-controls">
-              <button data-zoom="-1">Zoom out</button>
-              <button data-zoom="1">Zoom in</button>
-              <span>Drag to pan</span>
-            </div>
             <div class="map-stage">
               ${worldView ? `${ground}<div class="map" style="grid-template-columns: repeat(${visCols}, ${view.tilePx}px)">${tiles.join("")}</div>` : view.tab === "advise" ? advisorBoard(state, snap) : `<canvas id="city-canvas" width="${Math.max(320, view.mapW || 640)}" height="${Math.max(240, view.mapH || 360)}"></canvas>`}
             </div>
@@ -700,11 +696,6 @@ export function createUi(root, api) {
       render();
       return;
     }
-    if (btn.dataset.zoom) {
-      view.tilePx = Math.max(22, Math.min(64, view.tilePx + Number(btn.dataset.zoom) * 6));
-      render();
-      return;
-    }
     if (view.suppressClick) {
       view.suppressClick = false;
       return;
@@ -861,21 +852,50 @@ export function createUi(root, api) {
     }
   });
 
-  root.addEventListener("pointerdown", (event) => {
-    const wrap = event.target.closest("#map-view");
-    if (!wrap) return;
+  const pointers = new Map();
+  const clampZoom = (value) => Math.max(22, Math.min(64, value));
+  const pinchSpan = () => {
+    const pts = [...pointers.values()];
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  };
+  const beginPan = (point) => {
     const worldView = view.tab === "world";
     view.drag = {
-      x: event.clientX,
-      y: event.clientY,
+      x: point.x,
+      y: point.y,
       camX: worldView ? view.worldCamX : view.camX,
       camY: worldView ? view.worldCamY : view.camY,
       worldView,
       moved: false
     };
+  };
+
+  root.addEventListener("pointerdown", (event) => {
+    const wrap = event.target.closest("#map-view");
+    if (!wrap || view.tab === "advise") return;
+    wrap.setPointerCapture?.(event.pointerId);
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size === 1) beginPan({ x: event.clientX, y: event.clientY });
+    if (pointers.size >= 2) {
+      view.pinch = { span: pinchSpan(), tilePx: view.tilePx };
+      view.drag = null;
+      view.suppressClick = true;
+    }
   });
   root.addEventListener("pointermove", (event) => {
-    if (!view.drag) return;
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (view.pinch && pointers.size >= 2) {
+      const span = pinchSpan();
+      if (view.pinch.span > 8) {
+        view.tilePx = clampZoom(view.pinch.tilePx * (span / view.pinch.span));
+        view.suppressClick = true;
+        render();
+      }
+      return;
+    }
+    if (!view.drag || pointers.size !== 1) return;
     const dx = event.clientX - view.drag.x;
     const dy = event.clientY - view.drag.y;
     if (Math.abs(dx) + Math.abs(dy) < 12) return;
@@ -890,24 +910,29 @@ export function createUi(root, api) {
     }
     render();
   });
-  root.addEventListener("pointerup", (event) => {
+  const endPointer = (event) => {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.delete(event.pointerId);
+    if (pointers.size >= 2) {
+      view.pinch = { span: pinchSpan(), tilePx: view.tilePx };
+      return;
+    }
+    if (pointers.size === 1) {
+      view.pinch = null;
+      beginPan([...pointers.values()][0]);
+      view.drag.moved = true;
+      return;
+    }
     const canvas = event.target.closest?.("#city-canvas") || (view.drag && !view.drag.moved ? root.querySelector("#city-canvas") : null);
-    const wasDrag = view.drag?.moved;
+    const wasDrag = view.drag?.moved || Boolean(view.pinch);
     view.drag = null;
+    view.pinch = null;
     if (!canvas || wasDrag || view.tab === "world") return;
     const tile = tileFromCanvas(canvas, event, view.camX, view.camY, view.tilePx);
     onTile(tile.x, tile.y);
-  });
-  root.addEventListener(
-    "wheel",
-    (event) => {
-      if (!event.target.closest("#map-view")) return;
-      event.preventDefault();
-      view.tilePx = Math.max(22, Math.min(64, view.tilePx + (event.deltaY < 0 ? 4 : -4)));
-      render();
-    },
-    { passive: false }
-  );
+  };
+  root.addEventListener("pointerup", endPointer);
+  root.addEventListener("pointercancel", endPointer);
 
   window.addEventListener("resize", () => {
     view.mapW = 0;

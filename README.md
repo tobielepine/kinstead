@@ -29,6 +29,16 @@ Then open [http://127.0.0.1:4173](http://127.0.0.1:4173) on this computer, or `h
 
 Camera, location, Wi-Fi, and Bluetooth stay off.
 
+## Android beta
+
+Build a sideload APK with the Android SDK (`platforms;android-34`, `build-tools;35.0.0`):
+
+```bash
+npm run android
+```
+
+The package is written to `dist/kinstead-beta.apk`. It opens in landscape and loads the game from inside the app. A public GitHub release still needs a GitHub repository for this game.
+
 ## Tests
 
 ```bash
