@@ -14,7 +14,8 @@ import {
   placeBuilding,
   setTaxRate
 } from "../js/engine.js";
-import { assignLabor, cityAttraction, citySentiment, outputRate, taxDisgruntled, tickCity, unemploymentPercent } from "../js/sim.js";
+import { assignLabor, cityAttraction, citySentiment, goodBalance, houseCapacity, jobProximity, outputRate, potteryShortage, serviceBalance, staffRatio, taxDisgruntled, tickCity, unemploymentPercent, workshopLimit } from "../js/sim.js";
+import { BUILDINGS } from "../js/data.js";
 import { advisorReport } from "../js/advisors.js";
 import { COLS } from "../js/data.js";
 
@@ -191,6 +192,16 @@ test("a two-player family can trade with computer empire cities", () => {
   state.cities.brother.resources.coins = 80;
   state.cities.brother.resources.pottery = 6;
   state = clearAndPlace(state, "market", 2, 4);
+  const blocked = empireSell(state, "ostia", "pottery", 2);
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.reason, /river|dock|wharf/i);
+  const shore = state.cities.brother.tiles.find((tile) => {
+    if (tile.terrain === "water" || tile.terrain === "hill" || tile.plaza) return false;
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => state.cities.brother.tiles[(tile.y + dy) * COLS + (tile.x + dx)]?.terrain === "water");
+  });
+  if (state.cities.brother.tiles[shore.y * COLS + shore.x].bush) state = clearLand(state, shore.x, shore.y).state;
+  state.actionsLeft = 5;
+  state = placeBuilding(state, "wharf", shore.x, shore.y).state;
   const sold = empireSell(state, "ostia", "pottery", 2);
   assert.equal(sold.ok, true, sold.reason);
   assert.equal(sold.state.cities.brother.resources.pottery, 4);
@@ -335,6 +346,145 @@ test("taxes cut output and food choices change attraction", () => {
   assert.ok(food.stats.some(([label]) => label === "Food choices" && label));
   assert.ok(food.stats.some(([label, value]) => label === "Food choices" && value === 3));
   assert.match(overview.effects, /Output is/);
+});
+
+test("clay limits pottery, rich people leave, density rises, and jobs need nearby houses", () => {
+  const dry = createNewGame().cities.brother;
+  dry.resources.coins = 200;
+  dry.resources.timber = 20;
+  dry.resources.clay = 0;
+  dry.resources.pottery = 0;
+  dry.buildings = [
+    { id: "h", type: "housing", x: 2, y: 2, level: 5, residents: 6 },
+    { id: "p", type: "pottery", x: 3, y: 2, level: 0, residents: 0 },
+    { id: "w", type: "warehouse", x: 4, y: 2, level: 0, residents: 0 },
+    { id: "r1", type: "road", x: 2, y: 3, level: 0, residents: 0 },
+    { id: "r2", type: "road", x: 3, y: 3, level: 0, residents: 0 },
+    { id: "r3", type: "road", x: 4, y: 3, level: 0, residents: 0 }
+  ];
+  dry.population = 40;
+  dry.laborPriority.industry = 10;
+  dry.laborAssigned = { industry: 12 };
+  dry.laborNeeded = { industry: 12 };
+  const before = dry.resources.pottery;
+  tickCity({ season: 1 }, dry);
+  assert.equal(dry.resources.pottery, before);
+  assert.ok(dry.buildings.find((b) => b.type === "housing").residents < 6);
+
+  const clayCity = createNewGame().cities.brother;
+  clayCity.resources.clay = 4;
+  clayCity.resources.pottery = 0;
+  clayCity.buildings = dry.buildings.map((b) => ({ ...b }));
+  clayCity.population = 40;
+  clayCity.buildings.find((b) => b.type === "housing").residents = 20;
+  clayCity.laborAssigned = { industry: 12 };
+  clayCity.laborNeeded = { industry: 12 };
+  tickCity({ season: 1 }, clayCity);
+  assert.ok(clayCity.resources.pottery > 0);
+
+  const rich = createNewGame().cities.brother;
+  rich.buildings = [{ id: "villa", type: "housing", x: 1, y: 1, level: 7, residents: 8 }];
+  rich.population = 8;
+  rich.resources.pottery = 0;
+  rich.resources.wheat = 20;
+  rich.resources.food = 20;
+  rich.clayProduced = 0;
+  rich.clayImported = 0;
+  rich.potteryExported = 6;
+  const left = rich.buildings[0].residents;
+  tickCity({ season: 1 }, rich);
+  assert.ok(rich.buildings[0].residents < left);
+
+  const poorHouse = { type: "housing", level: 5, residents: 4 };
+  const plain = { luxury: 10, population: 4, buildings: [poorHouse] };
+  const richCity = { luxury: 80, population: 4, buildings: [{ ...poorHouse }] };
+  assert.ok(houseCapacity(richCity, richCity.buildings[0]) > houseCapacity(plain, plain.buildings[0]));
+
+  const near = {
+    buildings: [
+      { type: "housing", x: 2, y: 2, residents: 4 },
+      { type: "wheat", x: 3, y: 2 }
+    ],
+    laborAssigned: { food: 8 },
+    laborNeeded: { food: 8 }
+  };
+  const far = {
+    buildings: [
+      { type: "housing", x: 2, y: 2, residents: 4 },
+      { type: "wheat", x: 20, y: 20 }
+    ],
+    laborAssigned: { food: 8 },
+    laborNeeded: { food: 8 }
+  };
+  assert.ok(jobProximity(near, near.buildings[1]) > jobProximity(far, far.buildings[1]));
+  assert.ok(staffRatio(near, near.buildings[1]) > staffRatio(far, far.buildings[1]));
+
+  const industry = advisorReport(dry, "industry");
+  const goods = advisorReport(dry, "goods");
+  const housing = advisorReport(rich, "housing");
+  const laborCity = createNewGame().cities.brother;
+  laborCity.buildings = near.buildings;
+  laborCity.population = 4;
+  laborCity.laborAssigned = near.laborAssigned;
+  laborCity.laborNeeded = near.laborNeeded;
+  const labor = advisorReport(laborCity, "labor");
+  assert.ok(industry.stats.some(([label]) => label === "Clay produced"));
+  assert.match(goods.effects, /rich people leave/i);
+  assert.ok(housing.stats.some(([label]) => label === "Density"));
+  assert.ok(labor.stats.some(([label]) => label === "Jobs near houses"));
+});
+
+test("main goods and services balance production, imports, exports, and nearby coverage", () => {
+  const chains = [
+    ["furniture", "timber"],
+    ["oilworks", "olives"],
+    ["wineworks", "grapes"],
+    ["weaponsmith", "iron"],
+    ["artstudio", "clay"]
+  ];
+  for (const [type, raw] of chains) {
+    const empty = { resources: { [raw]: 0, timber: 0, oil: 0 } };
+    const stocked = { resources: { timber: 8, olives: 8, grapes: 8, iron: 8, clay: 8, oil: 4 } };
+    assert.equal(workshopLimit(empty, BUILDINGS[type]), 0, `${type} should stop without ${raw}`);
+    assert.ok(workshopLimit(stocked, BUILDINGS[type]) > 0, `${type} should run with stores`);
+  }
+
+  const city = createNewGame().cities.brother;
+  city.resources.wheat = 0;
+  city.resources.olives = 0;
+  city.resources.food = 0;
+  city.resources.pottery = 0;
+  city.buildings = [{ id: "h", type: "housing", x: 2, y: 2, level: 5, residents: 5, services: { water: 0, food: 0, religion: 0 } }];
+  city.population = 5;
+  tickCity({ season: 1 }, city);
+  assert.ok(city.buildings[0].residents < 5);
+  assert.equal(serviceBalance(city, "water").shortage, true);
+
+  const exported = createNewGame().cities.brother;
+  exported.resources.furniture = 1;
+  exported.flows = { furniture: { produced: 0, imported: 0, exported: 4, used: 0 } };
+  exported.buildings = [{ id: "h", type: "housing", x: 1, y: 1, level: 6, residents: 6 }];
+  assert.equal(goodBalance(exported, "furniture").overExport, true);
+
+  const foodAdvice = advisorReport(city, "food");
+  const goodsAdvice = advisorReport(city, "goods");
+  const healthAdvice = advisorReport(city, "health");
+  assert.ok(foodAdvice.stats.some(([label]) => label === "wheat balance"));
+  assert.ok(goodsAdvice.stats.some(([label]) => label === "wine balance"));
+  assert.ok(healthAdvice.stats.some(([label]) => label === "health reach"));
+  assert.match(goodsAdvice.effects, /over-export/);
+});
+
+test("sea, river, and camel cities use their own trade routes", () => {
+  const state = createNewGame(["brother", "sister", "grandma", "mom"]);
+  assert.match(empireSell({ ...state, turnIndex: 0, actionsLeft: 5 }, "capua", "pottery", 2).reason, /river/i);
+  const sea = { ...state, turnIndex: 1, actionsLeft: 5 };
+  sea.cities.sister.resources.pottery = 4;
+  sea.cities.sister.buildings.push({ id: "m", type: "market", x: 2, y: 4 });
+  assert.match(empireSell(sea, "ostia", "pottery", 2).reason, /dock/i);
+  const inland = { ...state, turnIndex: 2, actionsLeft: 5 };
+  inland.cities.grandma.resources.pottery = 4;
+  assert.match(empireSell(inland, "lugdunum", "pottery", 2).reason, /camel/i);
 });
 
 test("festival needs a civic building and coins", () => {

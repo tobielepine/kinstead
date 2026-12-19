@@ -29,6 +29,9 @@ import {
   placeBuilding,
   sellGoods,
   sendAid,
+  sendGift,
+  navyPatrol,
+  tradeRoute,
   setTaxRate,
   setWageRate,
   snapshot,
@@ -405,18 +408,23 @@ export function createUi(root, api) {
           <button data-act="break">Break tribute</button>
         </div>
         <h2>Empire trade</h2>
+        <p>This city trades by ${tradeRoute(city)}. Sea cities need a dock, river cities need a dock or wharf, and inland cities need a camel yard.</p>
         <p>Computer cities buy and sell even when only a few family players are here.</p>
         <div class="row">${(state.empire || []).map((c) => `<button data-empire="${c.id}" class="${view.empireTarget === c.id ? "primary" : ""}">${c.name}</button>`).join("")}</div>
         ${(() => {
           const partner = (state.empire || []).find((c) => c.id === view.empireTarget) || state.empire?.[0];
           if (!partner) return "";
-          return `<div class="city-mini"><b>${partner.name}</b><p>${partner.blurb}</p><p>Wheat ${partner.stock.wheat} · Timber ${partner.stock.timber} · Iron ${partner.stock.iron} · Pottery ${partner.stock.pottery} · Coins ${partner.coins}</p></div>
+          return `<div class="city-mini"><b>${partner.name}</b><p>${partner.blurb}</p><p>Relation ${partner.relation || 50} · Wheat ${partner.stock.wheat} · Timber ${partner.stock.timber} · Iron ${partner.stock.iron} · Clay ${partner.stock.clay} · Pottery ${partner.stock.pottery} · Coins ${partner.coins}</p></div>
           <div class="stack">
             <button data-act="empire-sell-pottery">Sell 2 pottery to ${partner.name}</button>
             <button data-act="empire-sell-furniture">Sell 2 furniture to ${partner.name}</button>
+            <button data-act="empire-sell-oil">Sell 2 oil to ${partner.name}</button>
             <button data-act="empire-buy-wheat">Buy 2 wheat from ${partner.name}</button>
             <button data-act="empire-buy-timber">Buy 2 timber from ${partner.name}</button>
             <button data-act="empire-buy-iron">Buy 2 iron from ${partner.name}</button>
+            <button data-act="empire-buy-clay">Buy 2 clay from ${partner.name}</button>
+            <button data-act="empire-gift">Send a gift to ${partner.name}</button>
+            <button data-act="navy-patrol">Send the navy on patrol</button>
           </div>`;
         })()}
         <h2>Family scoreboard</h2>
@@ -659,6 +667,10 @@ export function createUi(root, api) {
       "empire-buy-wheat": () => empireBuy(state, view.empireTarget, "wheat", 2),
       "empire-buy-timber": () => empireBuy(state, view.empireTarget, "timber", 2),
       "empire-buy-iron": () => empireBuy(state, view.empireTarget, "iron", 2),
+      "empire-buy-clay": () => empireBuy(state, view.empireTarget, "clay", 2),
+      "empire-sell-oil": () => empireSell(state, view.empireTarget, "oil", 2),
+      "empire-gift": () => sendGift(state, view.empireTarget),
+      "navy-patrol": () => navyPatrol(state),
       "aid-wheat": () => sendAid(state, target, "wheat"),
       "move-people": () => movePeople(state, target),
       march: () => marchToward(state, view.tab === "world" ? view.worldTarget : target),

@@ -36,7 +36,8 @@ import {
   neighbors,
   recordHistory,
   recountCity,
-  tickCity
+  tickCity,
+  recordFlow
 } from "./sim.js";
 
 function clone(value) {
@@ -215,7 +216,8 @@ export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS) {
       coins: city.coins,
       stock: { ...city.stock },
       buyPrice: { ...city.buyPrice },
-      sellPrice: { ...city.sellPrice }
+      sellPrice: { ...city.sellPrice },
+      relation: 50
     })),
     pendingTrivia: null,
     triviaRetried: false,
@@ -576,16 +578,27 @@ function empireById(state, id) {
   return (state.empire || []).find((city) => city.id === id) || null;
 }
 
+export function tradeRoute(city) {
+  if (city.setting === "inland") return "camel";
+  if (city.setting === "sea") return "sea";
+  return "river";
+}
+
 function empireTradeReady(city) {
-  if (city.setting === "inland") {
+  const route = tradeRoute(city);
+  if (route === "camel") {
     return city.buildings.some((b) => b.type === "caravan")
       ? null
-      : "Inland cities need a camel yard so caravans can reach the empire.";
+      : "Inland cities trade by camel. Build a camel yard.";
   }
-  if (!city.buildings.some((b) => b.type === "market" || b.type === "warehouse" || b.type === "dock")) {
-    return "Build a market, warehouse, or dock to trade with the empire.";
+  if (route === "sea") {
+    return city.buildings.some((b) => b.type === "dock")
+      ? null
+      : "Sea cities trade by ship. Build a dock beside the water.";
   }
-  return null;
+  return city.buildings.some((b) => b.type === "dock" || b.type === "wharf")
+    ? null
+    : "River cities trade by boat. Build a dock or wharf beside the river.";
 }
 
 export function empireSell(state, empireId, good, amount = 2) {
@@ -604,6 +617,8 @@ export function empireSell(state, empireId, good, amount = 2) {
   if (partner.coins < pay) return { ok: false, reason: `${partner.name} cannot pay that much right now.`, state };
   city.resources[good] -= amount;
   city.resources.coins += pay;
+  recordFlow(city, good, "exported", amount);
+  if (good === "pottery") city.potteryExported = (city.potteryExported || 0) + amount;
   partner.stock[good] = (partner.stock[good] || 0) + amount;
   partner.coins -= pay;
   city.tradedThisTurn = true;
@@ -629,6 +644,8 @@ export function empireBuy(state, empireId, good, amount = 2) {
   if ((city.resources.coins || 0) < cost) return { ok: false, reason: `Need ${cost} coins.`, state };
   city.resources.coins -= cost;
   city.resources[good] = (city.resources[good] || 0) + amount;
+  recordFlow(city, good, "imported", amount);
+  if (good === "clay") city.clayImported = (city.clayImported || 0) + amount;
   partner.stock[good] -= amount;
   partner.coins += cost;
   city.tradedThisTurn = true;
@@ -661,6 +678,8 @@ export function sellGoods(state) {
   const price = city.gods.mercury >= 70 ? 5 : 3;
   if ((city.resources.pottery || 0) >= 2) {
     city.resources.pottery -= 2;
+    city.potteryExported = (city.potteryExported || 0) + 2;
+    recordFlow(city, "pottery", "exported", 2);
     city.resources.coins += price;
     log(next, `${city.name} sold 2 pottery for ${price} coins.`);
   } else if ((city.resources.furniture || 0) >= 1) {
@@ -715,12 +734,49 @@ export function familyTrade(state, targetId, give, take) {
   to.resources[give] = (to.resources[give] || 0) + 2;
   to.resources[take] -= 2;
   from.resources[take] = (from.resources[take] || 0) + 2;
+  recordFlow(from, give, "exported", 2);
+  recordFlow(from, take, "imported", 2);
+  recordFlow(to, take, "exported", 2);
+  recordFlow(to, give, "imported", 2);
+  if (give === "pottery") from.potteryExported = (from.potteryExported || 0) + 2;
+  if (take === "clay") from.clayImported = (from.clayImported || 0) + 2;
+  if (give === "clay") to.clayImported = (to.clayImported || 0) + 2;
+  if (take === "pottery") to.potteryExported = (to.potteryExported || 0) + 2;
   from.resources.coins -= fee;
   from.tradedThisTurn = true;
   next.actionsLeft -= 1;
   log(next, `${from.name} traded 2 ${give} to ${to.name} for 2 ${take}.`);
   bump(next, from);
   bump(next, to);
+  return { ok: true, state: next };
+}
+
+export function sendGift(state, empireId) {
+  const next = clone(state);
+  const city = cityOf(next);
+  const partner = empireById(next, empireId);
+  if (!partner) return { ok: false, reason: "Unknown province city.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if ((city.resources.coins || 0) < 8) return { ok: false, reason: "Need 8 coins for a provincial gift.", state };
+  city.resources.coins -= 8;
+  partner.relation = Math.min(100, (partner.relation || 50) + 8);
+  next.actionsLeft -= 1;
+  log(next, `${city.name} sent a gift to ${partner.name}. Relations are now ${partner.relation}.`);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
+export function navyPatrol(state) {
+  const next = clone(state);
+  const city = cityOf(next);
+  if (tradeRoute(city) === "camel") return { ok: false, reason: "Inland cities have no navy water.", state };
+  if ((city.resources.ships || 0) < 1) return { ok: false, reason: "Build ships at a navy yard before a patrol.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  city.resources.coins += 3;
+  city.crime = Math.max(0, (city.crime || 0) - 1);
+  next.actionsLeft -= 1;
+  log(next, `${city.name} sent the navy on patrol and collected 3 coins.`);
+  bump(next, city);
   return { ok: true, state: next };
 }
 

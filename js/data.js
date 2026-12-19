@@ -10,6 +10,7 @@ export const WORLD_TILES = WORLD_COLS * WORLD_ROWS;
 export const MARCH_STEP = 24;
 export const ACTIONS_PER_TURN = 5;
 export const WALKER_RANGE = 36;
+export const JOB_RANGE = 10;
 
 export const DEFAULT_PLAYER_IDS = ["brother", "sister", "grandma", "mom"];
 
@@ -663,8 +664,8 @@ export const HOUSE_LEVELS = [
   { level: 4, name: "Hovel", short: "Hovel", cap: 11, need: { road: true, water: 1, food: 1, religion: 1 } },
   { level: 5, name: "Casa", short: "Casa", cap: 13, need: { road: true, water: 1, food: 1, religion: 1, pottery: 1 } },
   { level: 6, name: "Insula", short: "Insula", cap: 17, need: { road: true, water: 1, food: 1, religion: 1, pottery: 1, furniture: 1, entertainment: 1 } },
-  { level: 7, name: "Villa", short: "Villa", cap: 21, need: { road: true, water: 2, food: 2, religion: 1, pottery: 1, furniture: 1, entertainment: 2, health: 1 } },
-  { level: 8, name: "Palace", short: "Palace", cap: 25, need: { road: true, water: 2, food: 2, religion: 2, pottery: 1, furniture: 1, oil: 1, entertainment: 2, health: 2, education: 1 } }
+  { level: 7, name: "Villa", short: "Villa", cap: 21, need: { road: true, water: 2, food: 2, religion: 1, pottery: 1, furniture: 1, wine: 1, entertainment: 2, health: 1 } },
+  { level: 8, name: "Palace", short: "Palace", cap: 25, need: { road: true, water: 2, food: 2, religion: 2, pottery: 1, furniture: 1, oil: 1, wine: 1, art: 1, entertainment: 2, health: 2, education: 1 } }
 ];
 
 export const TECHS = [

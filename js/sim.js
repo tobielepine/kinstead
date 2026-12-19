@@ -7,7 +7,8 @@ import {
   ROWS,
   TAX_RATES,
   WAGE_RATES,
-  WALKER_RANGE
+  WALKER_RANGE,
+  JOB_RANGE
 } from "./data.js";
 
 export function idx(x, y) {
@@ -166,17 +167,18 @@ export function cityEconomy(city) {
   const people = Math.max(1, city.population || 0);
   const labor = laborReport(city);
   const tax = TAX_RATES[city.taxRate] || TAX_RATES.normal;
-  const foodChoices = ["wheat", "olives", "grapes"].filter((key) => (city.resources[key] || 0) > 0).length;
-  const food = (city.resources.wheat || 0) + (city.resources.olives || 0);
+  const stores = city.resources || {};
+  const foodChoices = ["wheat", "olives", "grapes"].filter((key) => (stores[key] || 0) > 0).length;
+  const food = (stores.wheat || 0) + (stores.olives || 0);
   const goods =
-    (city.resources.pottery || 0) +
-    (city.resources.furniture || 0) +
-    (city.resources.oil || 0) +
-    (city.resources.wine || 0) +
-    (city.resources.art || 0) +
-    (city.resources.ironware || 0);
-  let gdp = city.resources.coins || 0;
-  for (const [key, value] of Object.entries(GOOD_VALUE)) gdp += (city.resources[key] || 0) * value;
+    (stores.pottery || 0) +
+    (stores.furniture || 0) +
+    (stores.oil || 0) +
+    (stores.wine || 0) +
+    (stores.art || 0) +
+    (stores.ironware || 0);
+  let gdp = stores.coins || 0;
+  for (const [key, value] of Object.entries(GOOD_VALUE)) gdp += (stores[key] || 0) * value;
   const foodPerCapita = food / people;
   const goodsPerCapita = goods / people;
   const gdpPerCapita = gdp / people;
@@ -189,6 +191,8 @@ export function cityEconomy(city) {
   attraction -= taxDiscontent(city);
   attraction -= labor.unemploymentRate * 24;
   attraction += ((city.health || 5) - 5) * 1.5;
+  attraction += Math.round((jobAccess(city) - 0.5) * 16);
+  if (potteryShortage(city)) attraction -= 10;
   if (city.wageRate === "high") attraction += 3;
   if (city.wageRate === "low") attraction -= 4;
   return {
@@ -232,12 +236,127 @@ export function assignLabor(city) {
   return laborReport(city);
 }
 
+export function houseDistance(a, b) {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}
+
+export function jobProximity(city, building) {
+  const houses = city.buildings.filter((b) => b.type === "housing" && (b.residents || 0) > 0);
+  if (!houses.length) return 1;
+  const nearest = Math.min(...houses.map((house) => houseDistance(house, building)));
+  if (nearest <= 4) return 1;
+  if (nearest <= JOB_RANGE) return 0.65;
+  return 0.25;
+}
+
+export function jobAccess(city) {
+  const houses = city.buildings.filter((b) => b.type === "housing" && (b.residents || 0) > 0);
+  const jobs = city.buildings.filter((b) => (BUILDINGS[b.type]?.jobs || 0) > 0);
+  if (!houses.length) return 1;
+  if (!jobs.length) return 0;
+  const covered = houses.filter((house) => jobs.some((job) => houseDistance(house, job) <= JOB_RANGE)).length;
+  return covered / houses.length;
+}
+
+export function houseCapacity(city, house) {
+  const base = HOUSE_LEVELS[house.level || 0].cap;
+  const wealth = Math.floor((city.luxury || 0) / 20);
+  const levelBonus = Math.floor((house.level || 0) / 2);
+  return base + wealth + levelBonus;
+}
+
+export function cityDensity(city) {
+  const houses = city.buildings.filter((b) => b.type === "housing");
+  if (!houses.length) return 0;
+  const caps = houses.reduce((sum, house) => sum + houseCapacity(city, house), 0);
+  return Math.round(((city.population || 0) / Math.max(1, caps)) * 100) / 100;
+}
+
+export function richHouseCount(city) {
+  return city.buildings.filter((b) => b.type === "housing" && (b.level || 0) >= 5).length;
+}
+
+export const FLOW_GOODS = ["wheat", "olives", "grapes", "clay", "timber", "iron", "pottery", "furniture", "oil", "wine", "art", "ironware", "weapons"];
+
+export const GOOD_NEED = {
+  wheat: { minLevel: 3, label: "wheat" },
+  olives: { minLevel: 4, label: "olives" },
+  pottery: { minLevel: 5, label: "pottery" },
+  furniture: { minLevel: 6, label: "furniture" },
+  wine: { minLevel: 7, label: "wine" },
+  oil: { minLevel: 8, label: "oil" },
+  art: { minLevel: 8, label: "art" }
+};
+
+export const SERVICE_NEED = {
+  water: 2,
+  food: 3,
+  religion: 4,
+  entertainment: 6,
+  health: 7,
+  education: 8
+};
+
+export function flowOf(city, good) {
+  city.flows = city.flows || {};
+  if (!city.flows[good]) city.flows[good] = { produced: 0, imported: 0, exported: 0, used: 0 };
+  return city.flows[good];
+}
+
+export function recordFlow(city, good, kind, amount) {
+  if (!FLOW_GOODS.includes(good) || !amount) return;
+  flowOf(city, good)[kind] += amount;
+}
+
+export function housesNeeding(city, good) {
+  const need = GOOD_NEED[good];
+  if (!need) return [];
+  return city.buildings.filter((b) => b.type === "housing" && Math.max(b.level || 0, b.heldLevel || 0) >= need.minLevel && (b.residents || 0) > 0);
+}
+
+export function goodBalance(city, good) {
+  const flow = flowOf(city, good);
+  const stock = city.resources?.[good] || 0;
+  const need = housesNeeding(city, good).length;
+  const supply = flow.produced + flow.imported;
+  const overExport = flow.exported > 0 && flow.exported > supply && stock <= Math.max(need, 1);
+  const shortage = need > 0 && stock < need;
+  return { good, ...flow, stock, need, supply, overExport, shortage: shortage || overExport };
+}
+
+export function serviceBalance(city, service) {
+  const minLevel = SERVICE_NEED[service];
+  const houses = city.buildings.filter((b) => b.type === "housing");
+  const needing = houses.filter((h) => Math.max(h.level || 0, h.heldLevel || 0) >= minLevel);
+  const covered = needing.filter((h) => (h.services?.[service] || 0) > 0).length;
+  return {
+    service,
+    need: needing.length,
+    covered,
+    shortage: needing.length > 0 && covered < needing.length
+  };
+}
+
+export function potteryShortage(city) {
+  return goodBalance(city, "pottery").shortage;
+}
+
+export function workshopLimit(city, def) {
+  let limit = 1;
+  for (const [key, need] of Object.entries(def.consumes || {})) {
+    if (!need) continue;
+    limit = Math.min(limit, (city.resources[key] || 0) / need);
+  }
+  return Math.max(0, limit);
+}
+
 export function staffRatio(city, building) {
   const def = BUILDINGS[building.type];
   if (!def?.labor || !def.jobs) return 1;
   const need = city.laborNeeded?.[def.labor] || 0;
   if (!need) return 0;
-  return Math.min(1, (city.laborAssigned?.[def.labor] || 0) / need);
+  const staff = Math.min(1, (city.laborAssigned?.[def.labor] || 0) / need);
+  return staff * jobProximity(city, building);
 }
 
 export function desirability(city, x, y) {
@@ -268,6 +387,8 @@ export function computeHouseServices(city) {
       pottery: 0,
       furniture: 0,
       oil: 0,
+      wine: 0,
+      art: 0,
       entertainment: 0,
       health: 0,
       education: 0,
@@ -296,6 +417,8 @@ export function computeHouseServices(city) {
         if (b.marketPottery) addService(house, "pottery", 1);
         if (b.marketFurniture) addService(house, "furniture", 1);
         if (b.marketOil) addService(house, "oil", 1);
+        if (b.marketWine) addService(house, "wine", 1);
+        if (b.marketArt) addService(house, "art", 1);
       }
     }
     if (b.type === "temple") {
@@ -329,6 +452,13 @@ export function computeHouseServices(city) {
   return houses;
 }
 
+function cityCanSupply(city, level) {
+  for (const [good, need] of Object.entries(GOOD_NEED)) {
+    if (level >= need.minLevel && (city.resources[good] || 0) < 1) return false;
+  }
+  return true;
+}
+
 function meetsNeed(house, need) {
   if (need.road && !house.services.road) return false;
   for (const [key, value] of Object.entries(need)) {
@@ -343,8 +473,9 @@ function meetsNeed(house, need) {
 export function evolveHousing(city, notes) {
   const houses = computeHouseServices(city);
   for (const house of houses) {
+    house.heldLevel = house.level || 0;
     let level = house.level || 0;
-    while (level < HOUSE_LEVELS.length - 1 && meetsNeed({ ...house, level: level + 1 }, HOUSE_LEVELS[level + 1].need)) {
+    while (level < HOUSE_LEVELS.length - 1 && meetsNeed({ ...house, level: level + 1 }, HOUSE_LEVELS[level + 1].need) && cityCanSupply(city, level + 1)) {
       level += 1;
     }
     while (level > 0 && !meetsNeed(house, HOUSE_LEVELS[level].need)) {
@@ -353,7 +484,7 @@ export function evolveHousing(city, notes) {
     if (level > (house.level || 0)) notes.push(`A house in ${city.name} evolved to ${HOUSE_LEVELS[level].name}.`);
     if (level < (house.level || 0)) notes.push(`A house in ${city.name} fell back to ${HOUSE_LEVELS[level].name}.`);
     house.level = level;
-    house.cap = HOUSE_LEVELS[level].cap;
+    house.cap = houseCapacity(city, house);
   }
 }
 
@@ -362,11 +493,10 @@ export function recountCity(city) {
   let population = 0;
   for (const b of city.buildings) {
     if (b.type !== "housing") continue;
-    const level = HOUSE_LEVELS[b.level || 0];
-    b.cap = level.cap;
-    housing += level.cap;
+    b.cap = houseCapacity(city, b);
+    housing += b.cap;
     population += b.residents || 0;
-    if ((b.residents || 0) > level.cap) b.residents = level.cap;
+    if ((b.residents || 0) > b.cap) b.residents = b.cap;
   }
   city.housing = housing;
   city.population = city.buildings.filter((b) => b.type === "housing").reduce((s, b) => s + (b.residents || 0), 0);
@@ -376,6 +506,7 @@ function takeStock(city, key, amount) {
   const have = city.resources[key] || 0;
   const used = Math.min(have, amount);
   city.resources[key] = have - used;
+  recordFlow(city, key, "used", used);
   return used;
 }
 
@@ -384,10 +515,12 @@ function deliverToStorage(city, from, key, amount, storageType) {
   const stores = connectedTo(city, from, storageType);
   if (!stores.length) return 0;
   city.resources[key] = (city.resources[key] || 0) + amount;
+  recordFlow(city, key, "produced", amount);
   return amount;
 }
 
 export function runIndustry(city, notes) {
+  city.clayProduced = 0;
   const harvestBonus = city.gods.ceres >= 70 ? 1.25 : city.gods.ceres <= 30 ? 0.7 : 1;
   const produced = outputRate(city);
   for (const b of city.buildings) {
@@ -406,7 +539,11 @@ export function runIndustry(city, notes) {
       const stored = deliverToStorage(city, b, "olives", grown, "granary");
       if (stored) notes.push(`${city.name} stored ${stored} olives.`);
     }
-    if (b.type === "claypit") deliverToStorage(city, b, "clay", Math.round(def.clay * scale), "warehouse");
+    if (b.type === "claypit") {
+      const clay = Math.round(def.clay * scale);
+      const stored = deliverToStorage(city, b, "clay", clay, "warehouse");
+      city.clayProduced = (city.clayProduced || 0) + stored;
+    }
     if (b.type === "timberyard") deliverToStorage(city, b, "timber", Math.round(def.timber * scale), "warehouse");
     if (b.type === "ironmine") deliverToStorage(city, b, "iron", Math.round(def.iron * scale), "warehouse");
     if (b.type === "vineyard") {
@@ -446,15 +583,20 @@ export function runIndustry(city, notes) {
         notes.push(`${city.name} ${def.name.toLowerCase()} has no warehouse on its roads.`);
         continue;
       }
-      let can = true;
-      for (const [key, need] of Object.entries(def.consumes || {})) {
-        if ((city.resources[key] || 0) < need) can = false;
+      const limit = workshopLimit(city, def);
+      if (limit <= 0) {
+        const missing = Object.keys(def.consumes || {}).join(" and ");
+        notes.push(`${city.name} ${def.name.toLowerCase()} stopped: ${missing} was not produced or imported.`);
+        continue;
       }
-      if (!can) continue;
-      for (const [key, need] of Object.entries(def.consumes || {})) takeStock(city, key, need);
+      for (const [key, need] of Object.entries(def.consumes || {})) {
+        takeStock(city, key, Math.max(1, Math.round(need * limit)));
+      }
       const madeKey = type === "oilworks" ? "oil" : type === "weaponsmith" ? "weapons" : type === "wineworks" ? "wine" : type === "artstudio" ? "art" : type === "ironworks" ? "ironware" : type === "navyyard" ? "ships" : type;
-      const made = Math.max(1, Math.round((def[madeKey] || 1) * staff * produced));
+      const made = Math.max(limit < 1 ? 0 : 1, Math.round((def[madeKey] || 1) * staff * produced * limit));
+      if (!made) continue;
       city.resources[madeKey] = (city.resources[madeKey] || 0) + made;
+      if (madeKey !== "ships") recordFlow(city, madeKey, "produced", made);
       notes.push(`${city.name} made ${made} ${madeKey}.`);
     }
   }
@@ -486,6 +628,7 @@ export function runMarkets(city, notes) {
       market.marketFurniture = (city.resources.furniture || 0) > 0;
       market.marketOil = (city.resources.oil || 0) > 0;
       market.marketWine = (city.resources.wine || 0) > 0;
+      market.marketArt = (city.resources.art || 0) > 0;
     }
   }
   if (city.buildings.some((b) => b.type === "market" && b.marketFood)) {
@@ -722,6 +865,37 @@ export function migrate(city, notes) {
     notes.push(`Newcomers stayed away from ${city.name}. Attraction ${attraction}. They want varied food, fair taxes, wages, and work.`);
   }
 
+  for (const good of Object.keys(GOOD_NEED)) {
+    const balance = goodBalance(city, good);
+    if (!balance.shortage) continue;
+    let left = Math.max(1, balance.need);
+    for (const house of housesNeeding(city, good)) {
+      const gone = Math.min(house.residents || 0, left);
+      house.residents -= gone;
+      left -= gone;
+      if (left <= 0) break;
+    }
+    const why = balance.overExport ? "too much was exported" : "local production and imports did not cover the need";
+    notes.push(`People who need ${good} left ${city.name}. ${why}.`);
+  }
+
+  for (const service of Object.keys(SERVICE_NEED)) {
+    const balance = serviceBalance(city, service);
+    if (!balance.shortage) continue;
+    let left = 1;
+    for (const house of city.buildings.filter((b) => b.type === "housing" && Math.max(b.level || 0, b.heldLevel || 0) >= SERVICE_NEED[service] && (b.services?.[service] || 0) <= 0)) {
+      const gone = Math.min(house.residents || 0, left);
+      house.residents -= gone;
+      left -= gone;
+      if (left <= 0) break;
+    }
+    notes.push(`People left ${city.name} because ${service} did not reach the houses that need it.`);
+  }
+
+  if (jobAccess(city) < 0.5 && city.population > 0) {
+    notes.push(`${city.name} workers live too far from their jobs.`);
+  }
+
   if (city.population > 0 && (attraction <= 38 || city.resources.food <= 0 || (labor.unemploymentRate >= 0.2 && attraction < 50) || taxDisgruntled(city))) {
     let leave = attraction <= 30 || city.resources.food <= 0 ? 3 : 1;
     for (const house of city.buildings.filter((b) => b.type === "housing")) {
@@ -759,6 +933,12 @@ export function cityRatings(city) {
 
 export function tickCity(state, city) {
   const notes = [];
+  city.flows = city.flows || {};
+  for (const good of FLOW_GOODS) {
+    const flow = flowOf(city, good);
+    flow.produced = 0;
+    flow.used = 0;
+  }
   assignLabor(city);
   runIndustry(city, notes);
   runMarkets(city, notes);
@@ -770,7 +950,16 @@ export function tickCity(state, city) {
   updateHealthCrime(city, notes);
   collectTaxesAndWages(city, notes);
   updateLuxuryPoverty(city, notes);
+  recountCity(city);
   migrate(city, notes);
+  city.lastFlows = JSON.parse(JSON.stringify(city.flows || {}));
+  for (const good of FLOW_GOODS) {
+    const flow = flowOf(city, good);
+    flow.imported = 0;
+    flow.exported = 0;
+  }
+  city.clayImported = 0;
+  city.potteryExported = 0;
   recordHistory(state, city);
   city.health = Math.max(0, Math.min(10, city.health));
   city.unrest = Math.max(0, Math.min(10, city.unrest));

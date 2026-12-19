@@ -1,4 +1,4 @@
-import { cityEconomy, disgruntledTaxRate, laborReport, taxDiscontent, taxDisgruntled, unemploymentPercent } from "./sim.js";
+import { FLOW_GOODS, cityDensity, cityEconomy, disgruntledTaxRate, goodBalance, jobAccess, laborReport, potteryShortage, richHouseCount, serviceBalance, taxDiscontent, taxDisgruntled, unemploymentPercent } from "./sim.js";
 import { TAX_RATES } from "./data.js";
 
 export const ADVISORS = [
@@ -47,6 +47,16 @@ function employmentEffects(city) {
 
 function count(city, type) {
   return city.buildings.filter((b) => b.type === type).length;
+}
+
+function flowLine(city, good) {
+  const balance = goodBalance(city, good);
+  return [`${good} balance`, `made ${balance.produced} · in ${balance.imported} · out ${balance.exported} · stock ${balance.stock}${balance.shortage ? " · short" : ""}`];
+}
+
+function serviceLine(city, service) {
+  const balance = serviceBalance(city, service);
+  return [`${service} reach`, `${balance.covered}/${balance.need} houses that need it${balance.shortage ? " · short" : ""}`];
 }
 
 function rateStats(city) {
@@ -119,9 +129,10 @@ export function advisorReport(city, id) {
         ["Tax rate", `${Math.round((TAX_RATES[city.taxRate] || TAX_RATES.normal).rate * 100)}%`],
         ["Tax discontent", taxDiscontent(city)],
         ["Job shortage", labor.shortage],
+        ["Jobs near houses", `${Math.round(jobAccess(city) * 100)}%`],
         ...rateStats(city)
       ],
-      effects: linkedEffects(city, employmentEffects(city))
+      effects: linkedEffects(city, `${employmentEffects(city)} Workers and houses need to be near each other. Far jobs get fewer workers.`)
     },
     water: {
       title: "Water advisor",
@@ -156,11 +167,13 @@ export function advisorReport(city, id) {
         ["Timber yards", count(city, "timberyard")],
         ["Iron mines", count(city, "ironmine")],
         ["Clay", city.resources.clay],
+        ["Clay produced", city.clayProduced || 0],
+        ["Clay imported", city.clayImported || 0],
         ["Timber", city.resources.timber],
         ["Iron", city.resources.iron],
         ...rateStats(city)
       ],
-      effects: linkedEffects(city, "Taxes and idle workers cut the output rate. Raw goods raise GDP.")
+      effects: linkedEffects(city, "Pottery output is limited by clay produced or imported. Taxes and idle workers also cut the output rate.")
     },
     farming: {
       title: "Farming advisor",
@@ -195,6 +208,9 @@ export function advisorReport(city, id) {
       series: "goods",
       stats: [
         ["Pottery", city.resources.pottery],
+        ["Pottery exported", city.potteryExported || 0],
+        ["Rich houses", richHouseCount(city)],
+        ["Pottery short", potteryShortage(city) ? "Yes" : "No"],
         ["Woodwork", city.resources.furniture],
         ["Oil", city.resources.oil],
         ["Wine", city.resources.wine || 0],
@@ -208,7 +224,7 @@ export function advisorReport(city, id) {
         ["Iron works", count(city, "ironworks")],
         ...rateStats(city)
       ],
-      effects: linkedEffects(city, "Finished goods raise goods per person, luxury, and GDP.")
+      effects: linkedEffects(city, "Finished goods raise goods per person, luxury, and GDP. If clay is short or too much pottery is exported, rich people leave for lack of pottery.")
     },
     taxes: {
       title: "Tax advisor",
@@ -305,9 +321,12 @@ export function advisorReport(city, id) {
         ["People", city.population],
         ["Housing", city.housing],
         ["Lots", list.length],
-        ["Average level", list.length ? (list.reduce((s, h) => s + (h.level || 0), 0) / list.length).toFixed(1) : 0]
+        ["Average level", list.length ? (list.reduce((s, h) => s + (h.level || 0), 0) / list.length).toFixed(1) : 0],
+        ["Density", cityDensity(city)],
+        ["Luxury", city.luxury || 0],
+        ["Rich houses", richHouseCount(city)]
       ],
-      effects: "Empty good housing invites newcomers. Crowded or poor housing makes people leave."
+      effects: "As the city gets richer, houses hold more people. Empty good housing invites newcomers. Rich houses leave when pottery runs short."
     },
     army: {
       title: "Army advisor",
@@ -338,10 +357,14 @@ export function advisorReport(city, id) {
   const report = reports[id] || reports.overview;
   const labels = new Set(report.stats.map(([label]) => label));
   const extra = rateStats(city).filter(([label]) => !labels.has(label));
+  const links = [
+    ...FLOW_GOODS.map((good) => flowLine(city, good)),
+    ...["water", "food", "religion", "entertainment", "health", "education"].map((service) => serviceLine(city, service))
+  ].filter(([label]) => !labels.has(label));
   return {
     ...report,
-    stats: [...report.stats, ...extra],
-    effects: report.effects.includes("GDP ") ? report.effects : linkedEffects(city, report.effects)
+    stats: [...report.stats, ...extra, ...links],
+    effects: `${report.effects.includes("GDP ") ? report.effects : linkedEffects(city, report.effects)} Each good and service must balance local production, imports, and exports. A shortage or over-export stops the houses that need it from evolving, and those people leave. Wealth raises density. Jobs and services must be near houses.`
   };
 }
 
