@@ -2,6 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { clearLand, createNewGame, endTurn, placeBuilding, setTaxRate } from "../js/engine.js";
 import { COLS, HOUSE_LEVELS, PLAYERS } from "../js/data.js";
+
+function fertileNear(state, x, y) {
+  const tiles = state.cities.brother.tiles;
+  return tiles.find((tile) => tile.terrain === "fertile" && Math.abs(tile.x - x) + Math.abs(tile.y - y) < 12 && !state.cities.brother.buildings.some((b) => b.x === tile.x && b.y === tile.y)) || tiles.find((tile) => tile.terrain === "fertile");
+}
 import { wrapSave } from "../js/save.js";
 
 function clearIfNeeded(state, x, y) {
@@ -43,6 +48,8 @@ test("roads do not spend an action and clear their tile", () => {
 
 test("a staffed food loop can evolve housing past a tent", () => {
   let state = createNewGame();
+  state.cities.brother.resources.coins = 4000;
+  const farm = fertileNear(state, 4, 3);
   const plan = [
     ["road", 2, 4],
     ["road", 3, 4],
@@ -50,7 +57,7 @@ test("a staffed food loop can evolve housing past a tent", () => {
     ["road", 5, 4],
     ["housing", 2, 3],
     ["well", 3, 3],
-    ["wheat", 4, 3],
+    ["wheat", farm.x, farm.y],
     ["granary", 5, 3],
     ["market", 4, 5],
     ["temple", 5, 5]
@@ -63,6 +70,8 @@ test("a staffed food loop can evolve housing past a tent", () => {
     state = result.state;
   }
   state.cities.brother.resources.wheat = 20;
+  state.cities.brother.buildings.find((b) => b.type === "housing").residents = 60;
+  state.cities.brother.population = 60;
   const ended = endTurn(state);
   assert.equal(ended.ok, true);
   const house = ended.state.cities.brother.buildings.find((b) => b.type === "housing");
@@ -78,7 +87,7 @@ test("high tax can be set on one city only", () => {
 
 test("save envelope keeps sensors off and family-only", () => {
   const wrapped = wrapSave(createNewGame());
-  assert.equal(wrapped.schemaVersion, 7);
+  assert.equal(wrapped.schemaVersion, 8);
   assert.equal(wrapped.sensors.cameraEnabled, false);
   assert.equal(wrapped.family.visibility, "family-only");
   assert.equal(wrapped.family.maxPlayers, 10);

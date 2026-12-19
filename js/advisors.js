@@ -1,4 +1,4 @@
-import { FLOW_GOODS, cityDensity, cityEconomy, disgruntledTaxRate, goodBalance, jobAccess, laborReport, potteryShortage, richHouseCount, serviceBalance, taxDiscontent, taxDisgruntled, unemploymentPercent } from "./sim.js";
+import { FLOW_GOODS, cityDensity, cityEconomy, cityRatings, disgruntledTaxRate, goodBalance, jobAccess, laborReport, potteryShortage, richHouseCount, serviceBalance, taxDiscontent, taxDisgruntled, unemploymentPercent } from "./sim.js";
 import { TAX_RATES } from "./data.js";
 
 export const ADVISORS = [
@@ -87,6 +87,10 @@ export function advisorReport(city, id) {
       stats: [
         ["People", city.population],
         ["Sentiment", city.sentiment],
+        ["Prosperity", cityRatings(city).prosperity],
+        ["Culture", cityRatings(city).culture],
+        ["Security", cityRatings(city).security],
+        ["Favour", cityRatings(city).favor],
         ...rateStats(city),
         ["Luxury", city.luxury || 0],
         ["Poverty", city.poverty || 0],

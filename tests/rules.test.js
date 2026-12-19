@@ -15,7 +15,7 @@ import {
   placeBuilding,
   setTaxRate
 } from "../js/engine.js";
-import { assignLabor, cityAttraction, citySentiment, goodBalance, houseCapacity, jobProximity, outputRate, potteryShortage, serviceBalance, staffRatio, taxDisgruntled, tickCity, unemploymentPercent, workshopLimit } from "../js/sim.js";
+import { assignLabor, cityAttraction, cityRatings, citySentiment, goodBalance, houseCapacity, jobProximity, outputRate, potteryShortage, prosperityRating, serviceBalance, staffRatio, taxDisgruntled, tickCity, unemploymentPercent, workshopLimit } from "../js/sim.js";
 import { BUILDINGS } from "../js/data.js";
 import { advisorReport } from "../js/advisors.js";
 import { COLS } from "../js/data.js";
@@ -24,8 +24,14 @@ function cityOf(state) {
   return state.cities.brother;
 }
 
-function clearAndPlace(state, type, x, y) {
-  const tile = cityOf(state).tiles[y * COLS + x];
+function fertileTile(state, owner = "brother") {
+  const city = state.cities[owner];
+  return city.tiles.find((tile) => tile.terrain === "fertile" && tile.terrain !== "water" && !city.buildings.some((b) => b.x === tile.x && b.y === tile.y));
+}
+
+function clearAndPlace(state, type, x, y, owner) {
+  const city = owner ? state.cities[owner] : state.cities[state.rosterIds[state.turnIndex]];
+  const tile = city.tiles[y * COLS + x];
   if (tile.bush && type !== "road") {
     state.actionsLeft = 5;
     const cleared = clearLand(state, x, y);
@@ -33,14 +39,19 @@ function clearAndPlace(state, type, x, y) {
     state = cleared.state;
   }
   state.actionsLeft = 5;
+  const current = owner ? state.cities[owner] : state.cities[state.rosterIds[state.turnIndex]];
+  current.resources.coins = Math.max(current.resources.coins || 0, 4000);
+  current.resources.marble = Math.max(current.resources.marble || 0, 2);
   const placed = placeBuilding(state, type, x, y);
   assert.equal(placed.ok, true, placed.reason || `${type} at ${x},${y}`);
   return placed.state;
 }
 
 function buildFoodLoop(state) {
-  state.cities.brother.resources.coins = 200;
+  state.cities.brother.resources.coins = 4000;
   state.cities.brother.resources.timber = 30;
+  state.cities.brother.resources.marble = 2;
+  const farm = fertileTile(state);
   const plan = [
     ["road", 2, 4],
     ["road", 3, 4],
@@ -50,19 +61,23 @@ function buildFoodLoop(state) {
     ["road", 3, 5],
     ["housing", 2, 3],
     ["well", 3, 3],
-    ["wheat", 4, 3],
+    ["wheat", farm.x, farm.y],
     ["granary", 5, 3],
     ["market", 4, 6],
     ["temple", 5, 5],
     ["forum", 2, 5]
   ];
   for (const [type, x, y] of plan) state = clearAndPlace(state, type, x, y);
+  const house = cityOf(state).buildings.find((b) => b.type === "housing");
+  house.residents = 60;
+  cityOf(state).population = 60;
   return state;
 }
 
 test("food is stored only with a granary and people eat wheat", () => {
   let lonely = createNewGame();
-  lonely = clearAndPlace(lonely, "wheat", 0, 0);
+  const lonelyFarm = fertileTile(lonely);
+  lonely = clearAndPlace(lonely, "wheat", lonelyFarm.x, lonelyFarm.y);
   const before = cityOf(lonely).resources.wheat;
   tickCity(lonely, cityOf(lonely));
   assert.equal(cityOf(lonely).resources.wheat, before, "wheat should spoil without a granary");
@@ -99,7 +114,7 @@ test("housing evolves when road, water, and food arrive", () => {
   cityOf(state).resources.wheat = 24;
   const ended = endTurn(state);
   const house = cityOf(ended.state).buildings.find((b) => b.type === "housing");
-  assert.ok(house.level >= 2, `expected shack or better, got level ${house.level}`);
+  assert.ok(house.level >= 1, `expected a small insula or better, got level ${house.level}`);
 });
 
 test("newcomers arrive in a decent city and leave when food is gone", () => {
@@ -193,7 +208,8 @@ test("a two-player family can trade with computer empire cities", () => {
   state.cities.brother.resources.coins = 80;
   state.cities.brother.resources.pottery = 6;
   state = clearAndPlace(state, "market", 2, 4);
-  const blocked = empireSell(state, "ostia", "pottery", 2);
+  const partner = state.empire[0].id;
+  const blocked = empireSell(state, partner, "pottery", 2);
   assert.equal(blocked.ok, false);
   assert.match(blocked.reason, /river|dock|wharf/i);
   const shore = state.cities.brother.tiles.find((tile) => {
@@ -203,22 +219,22 @@ test("a two-player family can trade with computer empire cities", () => {
   if (state.cities.brother.tiles[shore.y * COLS + shore.x].bush) state = clearLand(state, shore.x, shore.y).state;
   state.actionsLeft = 5;
   state = placeBuilding(state, "wharf", shore.x, shore.y).state;
-  const sold = empireSell(state, "ostia", "pottery", 2);
+  const sold = empireSell(state, partner, "pottery", 2);
   assert.equal(sold.ok, true, sold.reason);
   assert.equal(sold.state.cities.brother.resources.pottery, 4);
   assert.ok(sold.state.cities.brother.resources.coins > state.cities.brother.resources.coins);
   const ready = sold.state;
   ready.actionsLeft = 5;
   ready.cities.brother.tradedThisTurn = false;
-  const bought = empireBuy(ready, "ostia", "wheat", 2);
+  const bought = empireBuy(ready, partner, "wheat", 2);
   assert.equal(bought.ok, true, bought.reason);
   assert.ok(bought.state.cities.brother.resources.wheat >= sold.state.cities.brother.resources.wheat);
-  assert.equal(bought.state.empire.find((c) => c.id === "ostia").stock.wheat, 22);
+  assert.ok(bought.state.empire.find((c) => c.id === partner).stock.wheat < sold.state.empire.find((c) => c.id === partner).stock.wheat);
 });
 
 test("shore buildings need water and wine workshops produce wine", () => {
   let state = createNewGame();
-  state.cities.brother.resources.coins = 200;
+  state.cities.brother.resources.coins = 4000;
   state.cities.brother.resources.timber = 30;
   state = clearLand(state, 0, 0).state;
   state.actionsLeft = 5;
@@ -242,7 +258,8 @@ test("shore buildings need water and wine workshops produce wine", () => {
   assert.equal(dock.ok, true, dock.reason);
   state = dock.state;
   state = clearAndPlace(state, "housing", 4, 0);
-  state = clearAndPlace(state, "vineyard", 0, 0);
+  const vines = fertileTile(state);
+  state = clearAndPlace(state, "vineyard", vines.x, vines.y);
   state.cities.brother.techs.push("irrigation");
   state = clearAndPlace(state, "wineworks", 1, 0);
   state = clearAndPlace(state, "granary", 0, 2);
@@ -251,8 +268,8 @@ test("shore buildings need water and wine workshops produce wine", () => {
   state = placeBuilding(state, "road", 1, 1).state;
   state.cities.brother.resources.grapes = 8;
   state.cities.brother.laborPriority.industry = 10;
-  state.cities.brother.population = 32;
-  state.cities.brother.buildings.find((b) => b.type === "housing").residents = 16;
+  state.cities.brother.population = 50;
+  state.cities.brother.buildings.find((b) => b.type === "housing").residents = 50;
   const ended = endTurn(state);
   assert.ok((ended.state.cities.brother.resources.wine || 0) >= 1, ended.notes.join(" | "));
 });
@@ -277,7 +294,7 @@ test("world is larger than a city and cities meet by route", () => {
   assert.ok(!state.cities.grandma.tiles.some((t) => t.terrain === "water"));
   assert.ok(state.world.routes.some((r) => r.kind === "trade"));
   assert.ok(state.world.routes.some((r) => r.kind === "attack"));
-  const inland = empireSell({ ...state, turnIndex: 2, actionsLeft: 5 }, "lugdunum", "pottery", 2);
+  const inland = empireSell({ ...state, turnIndex: 2, actionsLeft: 5 }, state.empire[0].id, "pottery", 2);
   assert.equal(inland.ok, false);
   assert.match(inland.reason, /camel/i);
 });
@@ -356,7 +373,7 @@ test("clay limits pottery, rich people leave, density rises, and jobs need nearb
   dry.resources.clay = 0;
   dry.resources.pottery = 0;
   dry.buildings = [
-    { id: "h", type: "housing", x: 2, y: 2, level: 5, residents: 6 },
+    { id: "h", type: "housing", x: 2, y: 2, level: 2, residents: 6 },
     { id: "p", type: "pottery", x: 3, y: 2, level: 0, residents: 0 },
     { id: "w", type: "warehouse", x: 4, y: 2, level: 0, residents: 0 },
     { id: "r1", type: "road", x: 2, y: 3, level: 0, residents: 0 },
@@ -365,8 +382,8 @@ test("clay limits pottery, rich people leave, density rises, and jobs need nearb
   ];
   dry.population = 40;
   dry.laborPriority.industry = 10;
-  dry.laborAssigned = { industry: 12 };
-  dry.laborNeeded = { industry: 12 };
+  dry.laborAssigned = { industry: 40 };
+  dry.laborNeeded = { industry: 40 };
   const before = dry.resources.pottery;
   tickCity({ season: 1 }, dry);
   assert.equal(dry.resources.pottery, before);
@@ -377,9 +394,10 @@ test("clay limits pottery, rich people leave, density rises, and jobs need nearb
   clayCity.resources.pottery = 0;
   clayCity.buildings = dry.buildings.map((b) => ({ ...b }));
   clayCity.population = 40;
-  clayCity.buildings.find((b) => b.type === "housing").residents = 20;
-  clayCity.laborAssigned = { industry: 12 };
-  clayCity.laborNeeded = { industry: 12 };
+  clayCity.buildings.find((b) => b.type === "housing").residents = 40;
+  clayCity.buildings.find((b) => b.type === "housing").level = 2;
+  clayCity.laborAssigned = { industry: 40 };
+  clayCity.laborNeeded = { industry: 40 };
   tickCity({ season: 1 }, clayCity);
   assert.ok(clayCity.resources.pottery > 0);
 
@@ -478,14 +496,15 @@ test("main goods and services balance production, imports, exports, and nearby c
 
 test("sea, river, and camel cities use their own trade routes", () => {
   const state = createNewGame(["brother", "sister", "grandma", "mom"]);
-  assert.match(empireSell({ ...state, turnIndex: 0, actionsLeft: 5 }, "capua", "pottery", 2).reason, /river/i);
+  const riverPartner = state.empire.find((city) => city.setting === "river")?.id || state.empire[0].id;
+  assert.match(empireSell({ ...state, turnIndex: 0, actionsLeft: 5 }, riverPartner, "pottery", 2).reason, /river/i);
   const sea = { ...state, turnIndex: 1, actionsLeft: 5 };
   sea.cities.sister.resources.pottery = 4;
   sea.cities.sister.buildings.push({ id: "m", type: "market", x: 2, y: 4 });
-  assert.match(empireSell(sea, "ostia", "pottery", 2).reason, /dock/i);
+  assert.match(empireSell(sea, riverPartner, "pottery", 2).reason, /dock/i);
   const inland = { ...state, turnIndex: 2, actionsLeft: 5 };
   inland.cities.grandma.resources.pottery = 4;
-  assert.match(empireSell(inland, "lugdunum", "pottery", 2).reason, /camel/i);
+  assert.match(empireSell(inland, riverPartner, "pottery", 2).reason, /camel/i);
 });
 
 test("raids do not stop family or empire trade of raw and finished goods", () => {
@@ -540,12 +559,14 @@ test("raids do not stop family or empire trade of raw and finished goods", () =>
   empire = wharf.state;
   empire.cities.dad.tradedThisTurn = false;
   empire.cities.dad.resources.wine = 4;
-  const sold = empireSell(empire, "ostia", "wine", 2);
+  const partner = empire.empire.find((city) => city.id !== "capua") || empire.empire[0];
+  const clayCity = empire.empire.find((city) => city.id === "capua") || empire.empire[1] || partner;
+  const sold = empireSell(empire, partner.id, "wine", 2);
   assert.equal(sold.ok, true, sold.reason);
   const ready = sold.state;
   ready.actionsLeft = 5;
   ready.cities.dad.tradedThisTurn = false;
-  const bought = empireBuy(ready, "capua", "clay", 2);
+  const bought = empireBuy(ready, clayCity.id, "clay", 2);
   assert.equal(bought.ok, true, bought.reason);
 });
 
@@ -558,4 +579,36 @@ test("festival needs a civic building and coins", () => {
   const held = holdFestival(state, "venus");
   assert.equal(held.ok, true, held.reason);
   assert.equal(held.state.cities.brother.festivalThisTurn, true);
+});
+
+test("city picks choose sea, river, and inland maps and leave the rest as traders", () => {
+  const state = createNewGame(["brother", "sister", "grandma"], {
+    brother: "londinium",
+    sister: "alexandria",
+    grandma: "caesarea"
+  });
+  assert.equal(state.cities.brother.cityId, "londinium");
+  assert.equal(state.cities.sister.setting, "sea");
+  assert.equal(state.cities.grandma.setting, "inland");
+  assert.equal(state.empire.length, 13);
+  assert.ok(state.empire.some((city) => city.id === "genoa"));
+  assert.ok(!state.empire.some((city) => city.id === "alexandria"));
+  assert.ok(state.cities.sister.tiles.some((tile) => tile.waterKind === "sea"));
+  assert.ok(!state.cities.grandma.tiles.some((tile) => tile.terrain === "water"));
+});
+
+test("prosperity is the average house points and debt drops it to zero", () => {
+  const city = createNewGame().cities.brother;
+  city.buildings = [
+    { type: "housing", level: 2, residents: 10 },
+    { type: "housing", level: 2, residents: 10 },
+    { type: "housing", level: 12, residents: 10 }
+  ];
+  city.resources.coins = 100;
+  assert.equal(prosperityRating(city), 80);
+  city.resources.coins = -4;
+  assert.equal(prosperityRating(city), 0);
+  const ratings = cityRatings(city);
+  assert.equal(ratings.prosperity, 0);
+  assert.equal(typeof ratings.culture, "number");
 });

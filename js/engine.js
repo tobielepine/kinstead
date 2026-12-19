@@ -7,11 +7,14 @@ import {
   HOUSE_LEVELS,
   LABOR_CATS,
   DEFAULT_PLAYER_IDS,
-  EMPIRE_CITIES,
+  FARM_TYPES,
+  FOUNDING_CITIES,
   MAX_PLAYERS,
   MIN_PLAYERS,
   PLAYERS,
   ROWS,
+  assignCityPicks,
+  foundingCityById,
   playerById,
   rosterFromIds,
   SITES,
@@ -107,26 +110,39 @@ export { createMap };
 function emptyResources() {
   return {
     wheat: 12,
+    vegetables: 0,
     olives: 4,
     food: 16,
     clay: 0,
+    sand: 0,
     timber: 10,
     iron: 0,
+    gold: 0,
+    marble: 2,
     pottery: 2,
+    glass: 0,
     furniture: 0,
     oil: 0,
     weapons: 0,
+    armor: 0,
     grapes: 0,
     wine: 0,
+    jewelry: 0,
     art: 0,
     ironware: 0,
+    amber: 0,
+    silk: 0,
+    spice: 0,
+    incense: 0,
+    perfume: 0,
     horses: 0,
     ships: 0,
-    coins: 90
+    coins: 2500
   };
 }
 
-function createCity(player, setting = "river") {
+function createCity(player, founding) {
+  const setting = founding.setting || "river";
   const laborPriority = {};
   LABOR_CATS.forEach((cat, i) => {
     laborPriority[cat.id] = LABOR_CATS.length - i;
@@ -135,10 +151,17 @@ function createCity(player, setting = "river") {
   for (const god of GODS) gods[god.id] = 50;
   return {
     ownerId: player.id,
-    name: player.cityName,
+    cityId: founding.id,
+    name: founding.name,
     setting,
+    climate: founding.climate || "temperate",
+    region: founding.region || "",
     revision: 1,
-    tiles: createMap(setting),
+    tiles: createMap(setting, founding.climate || "temperate", founding.id),
+    favor: 50,
+    security: 20,
+    culture: 0,
+    prosperity: 0,
     buildings: [],
     resources: emptyResources(),
     population: 0,
@@ -179,23 +202,24 @@ function createCity(player, setting = "river") {
     tributeTo: null,
     winsAgainst: {},
     conqueredBy: null,
-    nextTempleGod: "ceres"
+    nextTempleGod: "jupiter"
   };
 }
 
-export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS) {
+export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS, cityPicks = {}) {
   const rosterIds = [...new Set(selectedIds)].filter((id) => playerById(id)).slice(0, MAX_PLAYERS);
   if (rosterIds.length < MIN_PLAYERS) {
     throw new Error("A family game needs at least 2 players.");
   }
+  const picks = assignCityPicks(rosterIds, cityPicks);
   const players = {};
   const cities = {};
-  const world = createWorld(rosterIds);
+  const world = createWorld(rosterIds, picks);
   for (const id of rosterIds) {
     const p = playerById(id);
-    const site = siteById(world, id);
+    const founding = foundingCityById(picks[id]);
     players[p.id] = { id: p.id, toolLevel: 1, builds: 0, discoveries: 0, contestsWon: 0, triviaRight: 0 };
-    cities[p.id] = createCity(p, site?.setting || "river");
+    cities[p.id] = createCity(p, founding);
     recordHistory({ season: 1 }, cities[p.id]);
   }
   const familyId =
@@ -203,6 +227,7 @@ export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS) {
   return {
     familyId,
     rosterIds,
+    cityPicks: picks,
     revision: 1,
     season: 1,
     turnIndex: 0,
@@ -210,10 +235,11 @@ export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS) {
     players,
     cities,
     world,
-    empire: EMPIRE_CITIES.map((city) => ({
+    empire: FOUNDING_CITIES.filter((city) => !Object.values(picks).includes(city.id)).map((city) => ({
       id: city.id,
       name: city.name,
       setting: city.setting,
+      climate: city.climate,
       blurb: city.blurb,
       coins: city.coins,
       stock: { ...city.stock },
@@ -299,15 +325,33 @@ export function placeBuilding(state, type, x, y) {
   if (tile.terrain === "water" || tile.terrain === "hill") return { ok: false, reason: "Build on grass or fertile land.", state };
   if (tile.siteId && !tile.explored) return { ok: false, reason: "Explore this ruin first.", state };
   if (tile.bush && type !== "road") return { ok: false, reason: "Clear the bush before building here.", state };
+  if (FARM_TYPES.includes(type) && tile.terrain !== "fertile") return { ok: false, reason: "Farms and vineyards need fertile land.", state };
   if (BUILDINGS[type].shore && !neighbors(x, y).some(([nx, ny]) => getTile(city, nx, ny).terrain === "water")) {
     return { ok: false, reason: "Docks, wharfs, and navy yards must sit beside water.", state };
   }
-  if (buildingAt(city, x, y)) return { ok: false, reason: "Something already stands here.", state };
+  if (type === "plaza") {
+    const under = buildingAt(city, x, y);
+    if (!under || under.type !== "road") return { ok: false, reason: "A plaza must sit on a road.", state };
+  } else if (buildingAt(city, x, y)) {
+    return { ok: false, reason: "Something already stands here.", state };
+  }
+  if (type === "temple" && (city.resources.marble || 0) < 1) return { ok: false, reason: "A temple needs 1 marble.", state };
   const cost = buildingCost(next, type);
   if (!canAfford(city, cost)) return { ok: false, reason: "Not enough stores for that building.", state };
   pay(city, cost);
+  if (type === "temple") city.resources.marble -= 1;
+  if (type === "plaza") {
+    const road = buildingAt(city, x, y);
+    road.type = "plaza";
+    tile.plaza = true;
+    next.actionsLeft -= 1;
+    next.players[player.id].builds += 1;
+    log(next, `${player.name} laid a plaza in ${city.name}.`);
+    bump(next, city);
+    return { ok: true, state: next };
+  }
   const building = { id: `b-${type}-${x}-${y}`, type, x, y, level: 0, residents: 0 };
-  if (type === "temple") {
+  if (type === "temple" || type === "shrine") {
     building.god = city.nextTempleGod;
     const order = GODS.map((g) => g.id);
     city.nextTempleGod = order[(order.indexOf(city.nextTempleGod) + 1) % order.length];
@@ -337,7 +381,7 @@ export function evolveHouseNow(state, x, y) {
   }
   const house = buildingAt(city, x, y);
   if (!house || house.type !== "housing") return { ok: false, reason: "Choose a house.", state };
-  if ((house.level || 0) >= HOUSE_LEVELS.length - 1) return { ok: false, reason: "This house is already a palace.", state };
+  if ((house.level || 0) >= HOUSE_LEVELS.length - 1) return { ok: false, reason: "This house is already a grand mansion.", state };
   house.level = (house.level || 0) + 1;
   recountCity(city);
   next.actionsLeft -= 1;
@@ -565,7 +609,7 @@ export function holdFestival(state, godId) {
     return { ok: false, reason: "Build a temple, theater, or forum before a festival.", state };
   }
   if ((city.resources.coins || 0) < 12) return { ok: false, reason: "Need 12 coins for a festival.", state };
-  const god = GODS.find((g) => g.id === godId) || GODS.find((g) => g.id === "venus");
+  const god = GODS.find((g) => g.id === godId) || GODS.find((g) => g.id === "bacchus");
   city.resources.coins -= 12;
   city.festivalThisTurn = true;
   city.gods[god.id] = Math.min(100, city.gods[god.id] + 18);

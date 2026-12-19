@@ -1,4 +1,4 @@
-import { BUILDINGS, COLS, DEFAULT_PLAYER_IDS, FINISHED_GOODS, GODS, HOUSE_LEVELS, LABOR_CATS, MAX_PLAYERS, MIN_PLAYERS, PLAYERS, RAW_GOODS, ROWS, TAX_RATES, TECHS, TRADE_GOODS, WAGE_RATES, WORLD_COLS, WORLD_ROWS, WORLD_TILES, rosterFromIds } from "./data.js";
+import { BUILDINGS, COLS, DEFAULT_CITY_PICKS, DEFAULT_PLAYER_IDS, FINISHED_GOODS, FOUNDING_CITIES, GODS, HOUSE_LEVELS, LABOR_CATS, MAX_PLAYERS, MIN_PLAYERS, PLAYERS, RAW_GOODS, ROWS, TAX_RATES, TECHS, TRADE_GOODS, WAGE_RATES, WORLD_COLS, WORLD_ROWS, WORLD_TILES, rosterFromIds } from "./data.js";
 import { cityGroundSvg, tileArt, worldGroundSvg } from "./art.js";
 import { paintCity, tileFromCanvas } from "./viewmap.js";
 import { worldTerrainAt } from "./world.js";
@@ -54,13 +54,13 @@ const TABS = [
 
 const BUILD_GROUPS = [
   { id: "land", name: "Land", hint: "Clear brush, roads, houses, gardens", ids: ["clear", "road", "housing", "garden"] },
-  { id: "food", name: "Food", hint: "Farms, vines, wharf, granary, market", ids: ["wheat", "olives", "vineyard", "wharf", "granary", "market"] },
-  { id: "industry", name: "Industry", hint: "Raw goods and workshops", ids: ["claypit", "timberyard", "ironmine", "pottery", "furniture", "oilworks", "wineworks", "artstudio", "ironworks", "weaponsmith", "warehouse"] },
+  { id: "food", name: "Food", hint: "Farms, vines, wharf, granary, market", ids: ["wheat", "vegetables", "olives", "vineyard", "wharf", "granary", "market"] },
+  { id: "industry", name: "Industry", hint: "Raw goods and workshops", ids: ["claypit", "sandpit", "timberyard", "ironmine", "goldmine", "marblequarry", "pottery", "glassworks", "furniture", "oilworks", "jewelry", "wineworks", "artstudio", "ironworks", "weaponsmith", "armorworks", "warehouse"] },
   { id: "forces", name: "Harbor and army", hint: "Docks, camels, stables, forts, navy", ids: ["dock", "caravan", "stables", "barracks", "fort", "navyyard"] },
-  { id: "safety", name: "Water and safety", hint: "Wells, fountains, watch, engineers", ids: ["well", "fountain", "prefecture", "engineer"] },
-  { id: "gods", name: "Gods and shows", hint: "Temples, actors, theaters", ids: ["temple", "actor", "theater", "gladiator", "amphitheater"] },
+  { id: "safety", name: "Water and safety", hint: "Wells, fountains, watch, engineers", ids: ["well", "fountain", "pump", "reservoir", "prefecture", "engineer", "wall"] },
+  { id: "gods", name: "Gods and shows", hint: "Temples, actors, theaters", ids: ["shrine", "temple", "odeum", "actor", "theater", "gladiator", "amphitheater", "coliseum"] },
   { id: "care", name: "Health and school", hint: "Baths, clinics, schools", ids: ["barber", "baths", "clinic", "hospital", "school", "library"] },
-  { id: "hall", name: "City hall", hint: "Forum and senate", ids: ["forum", "senate"] }
+  { id: "hall", name: "City hall", hint: "Forum and senate", ids: ["forum", "senate", "basilica", "plaza"] }
 ];
 
 export function createUi(root, api) {
@@ -73,12 +73,13 @@ export function createUi(root, api) {
     familyTarget: "sister",
     giveGood: "clay",
     takeGood: "pottery",
-    empireTarget: "ostia",
+    empireTarget: "",
     message: "",
     passDevice: false,
     godPick: "ceres",
     advisor: "overview",
     setupIds: [...DEFAULT_PLAYER_IDS],
+    setupPicks: { ...DEFAULT_CITY_PICKS },
     camX: 32,
     camY: 14,
     worldCamX: 10,
@@ -156,6 +157,17 @@ export function createUi(root, api) {
           }).join("")}
         </div>
         <p>${view.setupIds.length} selected</p>
+        ${view.setupIds.map((id) => {
+          const player = PLAYERS.find((p) => p.id === id);
+          const pick = view.setupPicks[id] || DEFAULT_CITY_PICKS[id];
+          return `<section class="card" style="padding:10px">
+            <b>${player.name}</b>
+            <div class="row">${FOUNDING_CITIES.map((city) => {
+              const taken = view.setupIds.some((other) => other !== id && (view.setupPicks[other] || DEFAULT_CITY_PICKS[other]) === city.id);
+              return `<button data-pick="${id}:${city.id}" class="${pick === city.id ? "primary" : ""}" ${taken ? "disabled" : ""}>${city.name} · ${city.setting}</button>`;
+            }).join("")}</div>
+          </section>`;
+        }).join("")}
         <button class="primary" data-act="new" ${view.setupIds.length < MIN_PLAYERS || view.setupIds.length > MAX_PLAYERS ? "disabled" : ""}>Start ${view.setupIds.length} cities</button>
         <button data-act="title">Back</button>
       </main>
@@ -186,6 +198,7 @@ export function createUi(root, api) {
     const player = snap.player;
     const others = roster().filter((p) => p.id !== player.id);
     if (!others.some((p) => p.id === view.familyTarget)) view.familyTarget = others[0].id;
+    if (!(state.empire || []).some((c) => c.id === view.empireTarget)) view.empireTarget = state.empire?.[0]?.id || "";
     const r = city.resources;
     const mapPx = Math.max(280, view.mapW || window.innerWidth - 8);
     const mapPy = Math.max(280, view.mapH || window.innerHeight - 220);
@@ -247,6 +260,10 @@ export function createUi(root, api) {
           <span>People <b>${city.population}/${city.housing}</b></span>
           <span>Season <b>${state.season}</b></span>
           <span>Actions <b>${state.actionsLeft}</b></span>
+          <span>Prosperity <b>${snap.ratings.prosperity ?? 0}</b></span>
+          <span>Culture <b>${snap.ratings.culture ?? 0}</b></span>
+          <span>Security <b>${snap.ratings.security ?? 0}</b></span>
+          <span>Favour <b>${snap.ratings.favor ?? 0}</b></span>
         </div>
         ${city.lastChallengeResult ? `<div class="banner ${city.lastChallengeResult.outcome}">${city.lastChallengeResult.text}</div>` : ""}
         ${city.challenge ? `<div class="banner challenge"><b>${city.challenge.title}.</b> ${city.challenge.text}</div>` : ""}
@@ -565,6 +582,12 @@ export function createUi(root, api) {
       render();
       return;
     }
+    if (btn.dataset.pick) {
+      const [playerId, cityId] = btn.dataset.pick.split(":");
+      view.setupPicks[playerId] = cityId;
+      render();
+      return;
+    }
     if (btn.dataset.toggle) {
       const id = btn.dataset.toggle;
       if (view.setupIds.includes(id)) {
@@ -576,11 +599,12 @@ export function createUi(root, api) {
       return;
     }
     if (btn.dataset.act === "new") {
-      api.newGame(view.setupIds);
+      api.newGame(view.setupIds, view.setupPicks);
       view.screen = "play";
       view.tab = "build";
       view.buildType = "clear";
-      view.message = `${roster()[0].name} begins. Clear bush first.`;
+      view.empireTarget = api.state.empire?.[0]?.id || "";
+      view.message = `${roster()[0].name} begins in ${api.state.cities[roster()[0].id].name}. Clear bush first.`;
       render();
       return;
     }

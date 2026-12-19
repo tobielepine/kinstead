@@ -1,4 +1,4 @@
-import { EMPIRE_CITIES, WORLD_COLS, WORLD_ROWS, citySettingFor, rosterFromIds } from "./data.js";
+import { FOUNDING_CITIES, WORLD_COLS, WORLD_ROWS, assignCityPicks, foundingCityById, rosterFromIds } from "./data.js";
 
 export function worldRiverCenter(y) {
   return 128 + Math.round(Math.sin(y / 14) * 12);
@@ -26,37 +26,33 @@ function siteForSetting(setting, slot) {
   return { x: 258, y: 32 + slot * 30 };
 }
 
-export function createWorld(rosterIds) {
+export function createWorld(rosterIds, cityPicks = {}) {
   const roster = rosterFromIds(rosterIds);
-  const used = { sea: 0, river: 0, inland: 0 };
+  const picks = assignCityPicks(roster.map((player) => player.id), cityPicks);
+  const taken = new Set(Object.values(picks));
   const sites = [];
-  roster.forEach((player, index) => {
-    const setting = citySettingFor(index);
-    const slot = used[setting];
-    used[setting] += 1;
-    const pos = siteForSetting(setting, slot);
+  for (const player of roster) {
+    const city = foundingCityById(picks[player.id]);
     sites.push({
       id: player.id,
       kind: "family",
-      name: player.cityName,
+      name: city.name,
+      cityId: city.id,
       ownerId: player.id,
-      setting,
-      x: pos.x,
-      y: pos.y
+      setting: city.setting,
+      x: city.worldX,
+      y: city.worldY
     });
-  });
-  for (const city of EMPIRE_CITIES) {
-    const setting = city.setting || "sea";
-    const slot = used[setting];
-    used[setting] += 1;
-    const pos = siteForSetting(setting, slot);
+  }
+  for (const city of FOUNDING_CITIES) {
+    if (taken.has(city.id)) continue;
     sites.push({
       id: city.id,
       kind: "empire",
       name: city.name,
-      setting,
-      x: pos.x,
-      y: pos.y
+      setting: city.setting,
+      x: city.worldX,
+      y: city.worldY
     });
   }
   const routes = buildRoutes(sites);
@@ -175,7 +171,7 @@ export function partiesNear(world, x, y, exceptId) {
 
 export function restoreWorld(state) {
   if (!state.world || state.world.tiles !== WORLD_COLS * WORLD_ROWS || !state.world.parties) {
-    state.world = createWorld(state.rosterIds || []);
+    state.world = createWorld(state.rosterIds || [], state.cityPicks || {});
   }
   return state;
 }

@@ -1,23 +1,24 @@
-import { COLS, ROWS, SITES, startsEmpty, terrainAt } from "./data.js";
+import { COLS, ROWS, SITES, startsEmptyOn, terrainAt } from "./data.js";
 
 function siteAt(x, y) {
   return SITES.find((s) => s.x === x && s.y === y) || null;
 }
 
-export function createMap(setting = "river") {
+export function createMap(setting = "river", climate = "temperate", cityId = "") {
   const tiles = [];
   for (let y = 0; y < ROWS; y += 1) {
     for (let x = 0; x < COLS; x += 1) {
-      const code = terrainAt(x, y, setting);
+      const code = terrainAt(x, y, setting, climate, cityId);
       const site = siteAt(x, y);
-      const empty = startsEmpty(x, y, setting);
+      const empty = startsEmptyOn(x, y, setting, climate, cityId);
       const waterKind = code === "W" ? (setting === "sea" || x >= 148 ? "sea" : "river") : null;
       tiles.push({
         x,
         y,
-        terrain: code === "W" ? "water" : code === "H" ? "hill" : code === "F" ? "fertile" : "grass",
+        terrain: code === "W" ? "water" : code === "H" ? "hill" : code === "F" ? "fertile" : code === "S" ? "sand" : "grass",
         waterKind,
         setting,
+        climate,
         plaza: code === "M",
         siteId: site ? site.id : null,
         explored: !site,
@@ -42,7 +43,7 @@ export function packCityMap(city) {
 }
 
 export function restoreCityMap(city) {
-  city.tiles = createMap(city.setting || "river");
+  city.tiles = createMap(city.setting || "river", city.climate || "temperate", city.cityId || "");
   for (const idx of city.cleared || []) {
     if (city.tiles[idx]) city.tiles[idx].bush = false;
   }

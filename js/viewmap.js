@@ -126,10 +126,11 @@ function terrainRgb(city, fx, fy) {
     if (sample.water > 0.46 && sample.water < 0.56) rgb = mixRgb(rgb, [214, 226, 214], 0.18);
     return rgb;
   }
-  let rgb = [sample.land[0] + (grain - 0.5) * 18, sample.land[1] + (grain - 0.5) * 20, sample.land[2] + (grain - 0.5) * 12];
+  const tuft = Math.sin(fx * 9.2 + fy * 6.4) * 6 + Math.sin(fx * 3.3 - fy * 11.1) * 4;
+  let rgb = [sample.land[0] + (grain - 0.5) * 18 + tuft * 0.3, sample.land[1] + (grain - 0.5) * 22 + tuft, sample.land[2] + (grain - 0.5) * 12];
   if (sample.hill > 0.2) {
-    const shade = 0.78 + sample.hill * 0.28 + (fx - fy) * 0.006;
-    rgb = [rgb[0] * shade + 8, rgb[1] * shade + 4, rgb[2] * shade];
+    const shade = 0.74 + sample.hill * 0.32 + (fx - fy) * 0.01;
+    rgb = [rgb[0] * shade + 12, rgb[1] * shade + 6, rgb[2] * shade + 2];
   }
   return rgb;
 }
@@ -373,12 +374,20 @@ function drawBuilding(ctx, building, px, py, tilePx) {
   }
   if (building.type === "housing") {
     const level = building.level || 0;
-    const tall = 0.28 + Math.min(level, 8) * 0.03;
-    const wallL = level >= 7 ? "#f0e2c4" : "#e6d2ae";
-    const wallR = level >= 7 ? "#d8c49e" : "#cbb48c";
-    isoBox(ctx, px, py, tilePx, 0.3, 0.24, tall, wallL, wallR, "#efe0c0");
-    drawRoof(ctx, px, py, tilePx, 0.34, 0.26, tall, level >= 7 ? "#a33b28" : "#b85a32");
+    const tall = 0.26 + Math.min(level, 10) * 0.035;
+    const wide = level >= 7 ? 0.36 : level >= 4 ? 0.32 : 0.28;
+    const wallL = level >= 7 ? "#f3e6cc" : level >= 4 ? "#ead7b4" : "#e2cba4";
+    const wallR = level >= 7 ? "#dcc8a4" : "#cbb48c";
+    isoBox(ctx, px, py, tilePx, wide, 0.26, tall, wallL, wallR, "#efe0c0");
+    drawRoof(ctx, px, py, tilePx, wide + 0.04, 0.28, tall, level >= 10 ? "#8e2f24" : level >= 7 ? "#a33b28" : "#b85a32");
+    ctx.fillStyle = "#6a3a22";
+    ctx.fillRect(px - tilePx * 0.04, py - tilePx * 0.08, tilePx * 0.08, tilePx * 0.12);
     drawWindows(ctx, px, py, tilePx, tall);
+    if (level >= 4) {
+      ctx.fillStyle = "#f7f1e4";
+      ctx.fillRect(px - tilePx * 0.2, py - tilePx * tall * 0.72, tilePx * 0.05, tilePx * 0.16);
+      ctx.fillRect(px + tilePx * 0.14, py - tilePx * tall * 0.68, tilePx * 0.05, tilePx * 0.16);
+    }
     return;
   }
   if (building.type === "market") {

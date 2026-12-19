@@ -1,10 +1,16 @@
 import {
+  BASIC_GOODS,
   BUILDINGS,
   COLS,
+  EQUITE_LABOR,
+  EXOTIC_GOODS,
+  FOOD_TYPES,
   GODS,
   HOUSE_LEVELS,
   LABOR_CATS,
+  LUXURY_GOODS,
   ROWS,
+  SERVICE_RANGE,
   TAX_RATES,
   WAGE_RATES,
   WALKER_RANGE,
@@ -93,9 +99,22 @@ export function connectedTo(city, from, type) {
   });
 }
 
+export function workerPools(city) {
+  let plebs = 0;
+  let equites = 0;
+  for (const house of city.buildings.filter((b) => b.type === "housing")) {
+    const residents = house.residents || 0;
+    const level = house.level || 0;
+    if (level >= 7) continue;
+    if (level >= 4) equites += residents;
+    else plebs += residents;
+  }
+  if (city.population > 0 && plebs + equites === 0) plebs = Math.max(2, Math.round(city.population * 0.5));
+  return { plebs, equites, total: plebs + equites };
+}
+
 export function workersAvailable(city) {
-  if (city.population <= 0) return 0;
-  return Math.max(2, Math.round(city.population * 0.5));
+  return workerPools(city).total;
 }
 
 export function laborReport(city) {
@@ -223,13 +242,18 @@ export function assignLabor(city) {
     const def = BUILDINGS[b.type];
     if (def?.labor) needed[def.labor] += def.jobs || 0;
   }
-  let pool = workersAvailable(city);
+  const pools = workerPools(city);
+  let plebPool = pools.plebs;
+  let equitePool = pools.equites;
   const assigned = {};
   const order = [...LABOR_CATS].sort((a, b) => (city.laborPriority[b.id] || 0) - (city.laborPriority[a.id] || 0));
   for (const cat of order) {
+    const equite = EQUITE_LABOR.includes(cat.id);
+    const pool = equite ? equitePool : plebPool;
     const take = Math.min(pool, needed[cat.id]);
     assigned[cat.id] = take;
-    pool -= take;
+    if (equite) equitePool -= take;
+    else plebPool -= take;
   }
   city.laborAssigned = assigned;
   city.laborNeeded = needed;
@@ -259,10 +283,11 @@ export function jobAccess(city) {
 }
 
 export function houseCapacity(city, house) {
-  const base = HOUSE_LEVELS[house.level || 0].cap;
-  const wealth = Math.floor((city.luxury || 0) / 20);
-  const levelBonus = Math.floor((house.level || 0) / 2);
-  return base + wealth + levelBonus;
+  const level = house.level || 0;
+  const base = HOUSE_LEVELS[level]?.cap || 0;
+  if (level >= 7) return 30;
+  const wealth = Math.floor((city.luxury || 0) / 25);
+  return Math.max(level === 0 ? 8 : base, base + wealth);
 }
 
 export function cityDensity(city) {
@@ -276,25 +301,24 @@ export function richHouseCount(city) {
   return city.buildings.filter((b) => b.type === "housing" && (b.level || 0) >= 5).length;
 }
 
-export const FLOW_GOODS = ["wheat", "olives", "grapes", "clay", "timber", "iron", "pottery", "furniture", "oil", "wine", "art", "ironware", "weapons"];
+export const FLOW_GOODS = ["wheat", "vegetables", "olives", "grapes", "clay", "sand", "timber", "iron", "gold", "marble", "pottery", "glass", "furniture", "oil", "wine", "jewelry", "art", "ironware", "weapons", "armor"];
 
 export const GOOD_NEED = {
-  wheat: { minLevel: 3, label: "wheat" },
-  olives: { minLevel: 4, label: "olives" },
-  pottery: { minLevel: 5, label: "pottery" },
-  furniture: { minLevel: 6, label: "furniture" },
-  wine: { minLevel: 7, label: "wine" },
-  oil: { minLevel: 8, label: "oil" },
-  art: { minLevel: 8, label: "art" }
+  wheat: { minLevel: 1, label: "wheat" },
+  pottery: { minLevel: 2, label: "pottery" },
+  oil: { minLevel: 3, label: "oil" },
+  furniture: { minLevel: 5, label: "furniture" },
+  wine: { minLevel: 6, label: "wine" },
+  art: { minLevel: 10, label: "art" }
 };
 
 export const SERVICE_NEED = {
-  water: 2,
-  food: 3,
-  religion: 4,
-  entertainment: 6,
-  health: 7,
-  education: 8
+  water: 1,
+  food: 1,
+  religion: 9,
+  entertainment: 8,
+  health: 8,
+  education: 10
 };
 
 export function flowOf(city, good) {
@@ -407,37 +431,67 @@ export function computeHouseServices(city) {
       }
     }
     if (!staffed) continue;
-    const reached = housesReachedBy(city, b.x, b.y, b.type === "fountain" ? 18 : WALKER_RANGE);
+    const baseRange = SERVICE_RANGE[b.type] || (b.type === "fountain" || b.type === "reservoir" ? 18 : WALKER_RANGE);
+    const range = Math.max(8, Math.round(baseRange * Math.max(0.4, staffRatio(city, b) || 1)));
+    const reached = b.type === "circus" || b.type === "basilica" ? houses : housesReachedBy(city, b.x, b.y, range);
     if (b.type === "fountain") {
-      for (const house of reached) addService(house, "water", 2);
+      for (const house of reached) house.services.water = Math.max(house.services.water, 2);
+    }
+    if (b.type === "reservoir") {
+      for (const house of reached) house.services.water = Math.max(house.services.water, 3);
     }
     if (b.type === "market" && b.marketFood) {
       for (const house of reached) {
-        addService(house, "food", b.marketFood >= 2 ? 2 : 1);
-        if (b.marketPottery) addService(house, "pottery", 1);
-        if (b.marketFurniture) addService(house, "furniture", 1);
-        if (b.marketOil) addService(house, "oil", 1);
-        if (b.marketWine) addService(house, "wine", 1);
-        if (b.marketArt) addService(house, "art", 1);
+        house.services.food = Math.max(house.services.food, b.marketFood || 0);
+        for (const good of [...BASIC_GOODS, ...LUXURY_GOODS, ...EXOTIC_GOODS]) {
+          if (b.marketGoods?.[good]) house.services[good] = 1;
+        }
       }
     }
-    if (b.type === "temple") {
-      for (const house of reached) addService(house, "religion", 1);
+    if (b.type === "temple" || b.type === "shrine") {
+      for (const house of reached) {
+        house.services.gods = house.services.gods || [];
+        if (b.god && !house.services.gods.includes(b.god)) house.services.gods.push(b.god);
+        house.services.religion = house.services.gods.length;
+      }
+    }
+    if (b.type === "odeum") {
+      for (const house of reached) house.services.entertainment = (house.services.entertainment || 0) + 15;
     }
     if (b.type === "theater" && city.actors > 0) {
-      for (const house of reached) addService(house, "entertainment", 1);
+      for (const house of reached) house.services.entertainment = (house.services.entertainment || 0) + 20;
     }
     if (b.type === "amphitheater" && city.gladiators > 0) {
-      for (const house of reached) addService(house, "entertainment", 1);
+      for (const house of reached) house.services.entertainment = (house.services.entertainment || 0) + 25;
     }
-    if (b.type === "barber" || b.type === "clinic") {
-      for (const house of reached) addService(house, "health", 1);
+    if (b.type === "coliseum") {
+      const animals = (city.resources.horses || 0) > 0;
+      const points = city.gladiators > 0 && animals ? 45 : animals ? 30 : city.gladiators > 0 ? 15 : 0;
+      for (const house of reached) house.services.entertainment = (house.services.entertainment || 0) + points;
     }
-    if (b.type === "baths" && reached.some((h) => h.services.water > 0)) {
-      for (const house of reached) addService(house, "health", 1);
+    if (b.type === "circus" && (city.resources.horses || 0) > 0) {
+      for (const house of reached) house.services.entertainment = (house.services.entertainment || 0) + 10;
+    }
+    if (b.type === "clinic") {
+      for (const house of reached) house.services.clinic = 1;
     }
     if (b.type === "hospital") {
+      for (const house of reached) house.services.hospital = 1;
+    }
+    if (b.type === "barber") {
+      for (const house of reached) house.services.barber = 1;
+    }
+    if (b.type === "baths" && reached.some((h) => h.services.water > 0)) {
+      for (const house of reached) house.services.baths = 1;
+    }
+    if (b.type === "barber" || b.type === "clinic" || b.type === "baths" || b.type === "hospital") {
       for (const house of reached) addService(house, "health", 1);
+    }
+    if (b.type === "school") {
+      for (const house of reached) house.services.school = 1;
+    }
+    if (b.type === "library") {
+      for (const house of reached) house.services.library = 1;
     }
     if (b.type === "school" || b.type === "library") {
       for (const house of reached) addService(house, "education", 1);
@@ -446,33 +500,70 @@ export function computeHouseServices(city) {
       for (const house of reached) addService(house, "safety", 1);
     }
     if (b.type === "forum" || b.type === "senate") {
-      for (const house of reached) addService(house, "tax", 1);
+      for (const house of reached) {
+        addService(house, "tax", 1);
+        addService(house, "justice", 1);
+      }
     }
+    if (b.type === "basilica") {
+      for (const house of reached) addService(house, "justice", 1);
+    }
+  }
+  const walls = city.buildings.filter((b) => b.type === "wall").length;
+  for (const house of houses) {
+    house.services.basic = BASIC_GOODS.filter((good) => house.services[good]).length;
+    house.services.luxury = LUXURY_GOODS.filter((good) => house.services[good]).length;
+    house.services.exotic = EXOTIC_GOODS.filter((good) => house.services[good]).length;
+    house.services.hygiene = (house.services.barber ? 1 : 0) + (house.services.baths ? 1 : 0);
+    house.services.walls = walls >= 4;
+    house.services.gods = house.services.gods || [];
   }
   return houses;
 }
 
 function cityCanSupply(city, level) {
-  for (const [good, need] of Object.entries(GOOD_NEED)) {
-    if (level >= need.minLevel && (city.resources[good] || 0) < 1) return false;
-  }
+  const need = HOUSE_LEVELS[level]?.need || {};
+  if ((need.basic || 0) > 0 && BASIC_GOODS.every((good) => (city.resources[good] || 0) < 1)) return false;
+  if ((need.luxury || 0) > 0 && LUXURY_GOODS.filter((good) => (city.resources[good] || 0) > 0).length < need.luxury) return false;
+  if ((need.exotic || 0) > 0 && EXOTIC_GOODS.filter((good) => (city.resources[good] || 0) > 0).length < need.exotic) return false;
+  if ((need.food || 0) > 0 && FOOD_TYPES.every((good) => (city.resources[good] || 0) < 1) && (city.resources.wheat || 0) < 1) return false;
   return true;
 }
 
+function cityContent(city) {
+  return (city.sentiment || 50) >= 45 && (city.crime || 0) < 5;
+}
+
 function meetsNeed(house, need) {
+  if (!need) return true;
   if (need.road && !house.services.road) return false;
-  for (const [key, value] of Object.entries(need)) {
-    if (key === "road") continue;
-    if ((house.services[key] || 0) < value) return false;
-  }
-  if (house.level >= 6 && house.services.desirability < 5) return false;
-  if (house.level >= 7 && house.services.desirability < 6) return false;
+  const calm = house.cityCalm;
+  const foodNeed = calm && need.wantFood ? Math.min(need.food || 0, 1) : need.food || 0;
+  const basicNeed = calm && need.wantBasic ? Math.min(need.basic || 0, 1) : need.basic || 0;
+  if ((house.services.food || 0) < foodNeed) return false;
+  if ((house.services.water || 0) < (need.water || 0)) return false;
+  if ((house.services.basic || 0) < basicNeed) return false;
+  if ((house.services.luxury || 0) < (need.luxury || 0)) return false;
+  if ((house.services.exotic || 0) < (need.exotic || 0)) return false;
+  if ((house.services.entertainment || 0) < (need.entertainment || 0)) return false;
+  if ((house.services.religion || 0) < (need.religion || 0)) return false;
+  if (need.clinic && !(house.services.clinic || house.services.hospital)) return false;
+  if (need.hospital && !house.services.hospital) return false;
+  if ((need.hygiene || 0) === 1 && !(house.services.barber || house.services.baths)) return false;
+  if ((need.hygiene || 0) >= 2 && !(house.services.barber && house.services.baths)) return false;
+  if (need.education && !(house.services.school || house.services.library)) return false;
+  if (need.school && !house.services.school) return false;
+  if (need.library && !house.services.library) return false;
+  if ((need.justice || 0) > (house.services.justice || 0)) return false;
+  if (need.walls && !house.services.walls) return false;
   return true;
 }
 
 export function evolveHousing(city, notes) {
   const houses = computeHouseServices(city);
+  const calm = cityContent(city);
   for (const house of houses) {
+    house.cityCalm = calm;
     house.heldLevel = house.level || 0;
     let level = house.level || 0;
     while (level < HOUSE_LEVELS.length - 1 && meetsNeed({ ...house, level: level + 1 }, HOUSE_LEVELS[level + 1].need) && cityCanSupply(city, level + 1)) {
@@ -528,27 +619,37 @@ export function runIndustry(city, notes) {
     const staff = staffRatio(city, b);
     if (staff <= 0 && def.labor) continue;
     const scale = (def.labor ? staff : 1) * produced;
+    const gods = city.godLevels || {};
+    const ceres = gods.ceres || 0;
+    const mercury = gods.mercury || 0;
     if (b.type === "wheat") {
-      const grown = Math.round((def.wheat + (getTile(city, b.x, b.y).terrain === "fertile" ? 2 : 0)) * scale * harvestBonus);
+      const grown = Math.round((def.wheat + (getTile(city, b.x, b.y).terrain === "fertile" ? 2 : 0)) * scale * harvestBonus * (ceres >= 3 ? 1.12 : 1));
       const stored = deliverToStorage(city, b, "wheat", grown, "granary");
       if (stored) notes.push(`${city.name} stored ${stored} wheat.`);
       else if (grown) notes.push(`${city.name} wheat spoiled: no granary on the road net.`);
     }
+    if (b.type === "vegetables") {
+      const grown = Math.round((def.vegetables || 6) * scale * harvestBonus * (ceres >= 3 ? 1.12 : 1));
+      deliverToStorage(city, b, "vegetables", grown, "granary");
+    }
     if (b.type === "olives") {
-      const grown = Math.round(def.olives * scale * harvestBonus);
+      const grown = Math.round(def.olives * scale * harvestBonus * (ceres >= 1 ? 1.08 : 1));
       const stored = deliverToStorage(city, b, "olives", grown, "granary");
       if (stored) notes.push(`${city.name} stored ${stored} olives.`);
     }
     if (b.type === "claypit") {
-      const clay = Math.round(def.clay * scale);
+      const clay = Math.round(def.clay * scale * (mercury >= 1 ? 2 : 1));
       const stored = deliverToStorage(city, b, "clay", clay, "warehouse");
       city.clayProduced = (city.clayProduced || 0) + stored;
     }
+    if (b.type === "sandpit") deliverToStorage(city, b, "sand", Math.round((def.sand || 6) * scale * (mercury >= 1 ? 2 : 1)), "warehouse");
     if (b.type === "timberyard") deliverToStorage(city, b, "timber", Math.round(def.timber * scale), "warehouse");
-    if (b.type === "ironmine") deliverToStorage(city, b, "iron", Math.round(def.iron * scale), "warehouse");
+    if (b.type === "ironmine") deliverToStorage(city, b, "iron", Math.round(def.iron * scale * (mercury >= 1 ? 2 : 1)), "warehouse");
+    if (b.type === "goldmine") deliverToStorage(city, b, "gold", Math.round((def.gold || 4) * scale * (mercury >= 1 ? 2 : 1)), "warehouse");
+    if (b.type === "marblequarry") deliverToStorage(city, b, "marble", Math.round((def.marble || 3) * scale * (mercury >= 1 ? 2 : 1)), "warehouse");
     if (b.type === "vineyard") {
-      const grown = Math.round(def.grapes * scale * harvestBonus);
-      deliverToStorage(city, b, "grapes", grown, "granary");
+      const grown = Math.round(def.grapes * scale * harvestBonus * ((city.godLevels?.ceres || 0) >= 1 ? 1.08 : 1));
+      deliverToStorage(city, b, "grapes", grown, "warehouse");
     }
     if (b.type === "wharf") {
       const fish = Math.round((def.fish || 0) * scale);
@@ -566,9 +667,12 @@ export function runIndustry(city, notes) {
 
   const workshops = [
     ["pottery", "clay", "pottery"],
+    ["glassworks", "sand", "glass"],
     ["furniture", "timber", "furniture"],
     ["oilworks", "olives", "oil"],
+    ["jewelry", "gold", "jewelry"],
     ["weaponsmith", "iron", "weapons"],
+    ["armorworks", "iron", "armor"],
     ["wineworks", "grapes", "wine"],
     ["artstudio", "clay", "art"],
     ["ironworks", "iron", "ironware"],
@@ -592,8 +696,9 @@ export function runIndustry(city, notes) {
       for (const [key, need] of Object.entries(def.consumes || {})) {
         takeStock(city, key, Math.max(1, Math.round(need * limit)));
       }
-      const madeKey = type === "oilworks" ? "oil" : type === "weaponsmith" ? "weapons" : type === "wineworks" ? "wine" : type === "artstudio" ? "art" : type === "ironworks" ? "ironware" : type === "navyyard" ? "ships" : type;
-      const made = Math.max(limit < 1 ? 0 : 1, Math.round((def[madeKey] || 1) * staff * produced * limit));
+      const madeKey = type === "oilworks" ? "oil" : type === "glassworks" ? "glass" : type === "weaponsmith" ? "weapons" : type === "armorworks" ? "armor" : type === "wineworks" ? "wine" : type === "artstudio" ? "art" : type === "ironworks" ? "ironware" : type === "navyyard" ? "ships" : type;
+      const godBoost = madeKey === "wine" && (city.godLevels?.bacchus || 0) >= 1 ? 1.08 : (madeKey === "weapons" || madeKey === "armor") && (city.godLevels?.mars || 0) >= 1 ? 1.11 : 1;
+      const made = Math.max(limit < 1 ? 0 : 1, Math.round((def[madeKey] || 1) * staff * produced * limit * godBoost));
       if (!made) continue;
       city.resources[madeKey] = (city.resources[madeKey] || 0) + made;
       if (madeKey !== "ships") recordFlow(city, madeKey, "produced", made);
@@ -613,22 +718,22 @@ export function runMarkets(city, notes) {
   }
   for (const market of city.buildings.filter((b) => b.type === "market")) {
     market.marketFood = 0;
-    market.marketPottery = false;
-    market.marketFurniture = false;
-    market.marketOil = false;
+    market.marketGoods = {};
     if (staffRatio(city, market) < 0.5) continue;
     const granaries = connectedTo(city, market, "granary");
     const warehouses = connectedTo(city, market, "warehouse");
     if (granaries.length) {
-      const food = (city.resources.wheat || 0) + (city.resources.olives || 0);
-      market.marketFood = city.resources.wheat && city.resources.olives ? 2 : food > 0 ? 1 : 0;
+      market.marketFood = FOOD_TYPES.filter((good) => (city.resources[good] || 0) > 0).length;
     }
     if (warehouses.length) {
-      market.marketPottery = (city.resources.pottery || 0) > 0;
-      market.marketFurniture = (city.resources.furniture || 0) > 0;
-      market.marketOil = (city.resources.oil || 0) > 0;
-      market.marketWine = (city.resources.wine || 0) > 0;
-      market.marketArt = (city.resources.art || 0) > 0;
+      for (const good of [...BASIC_GOODS, ...LUXURY_GOODS, ...EXOTIC_GOODS]) {
+        market.marketGoods[good] = (city.resources[good] || 0) > 0;
+      }
+      market.marketPottery = market.marketGoods.pottery;
+      market.marketFurniture = market.marketGoods.furniture;
+      market.marketOil = market.marketGoods.oil;
+      market.marketWine = market.marketGoods.wine;
+      market.marketArt = market.marketGoods.art;
     }
   }
   if (city.buildings.some((b) => b.type === "market" && b.marketFood)) {
@@ -638,15 +743,24 @@ export function runMarkets(city, notes) {
 
 export function feedPeople(city, notes) {
   recountCity(city);
-  const eatWheat = Math.ceil(city.population / 5);
-  const eatOlives = city.population >= 8 ? Math.ceil(city.population / 10) : 0;
   if (city.population <= 0) return;
-  const gotWheat = takeStock(city, "wheat", eatWheat);
-  const gotOlives = takeStock(city, "olives", eatOlives);
-  city.resources.food = (city.resources.wheat || 0) + (city.resources.olives || 0);
-  if (gotWheat >= eatWheat) {
-    notes.push(`${city.name} ate ${gotWheat} wheat${gotOlives ? ` and ${gotOlives} olives` : ""}.`);
-    if (gotOlives) city.health = Math.min(10, city.health + 1);
+  const foods = FOOD_TYPES.filter((good) => (city.resources[good] || 0) > 0);
+  const eat = Math.max(1, Math.ceil(city.population / 5));
+  let got = 0;
+  if (foods.length) {
+    const share = Math.ceil(eat / foods.length);
+    for (const good of foods) got += takeStock(city, good, share);
+  }
+  for (const house of city.buildings.filter((b) => b.type === "housing" && (b.residents || 0) > 0)) {
+    const level = house.level || 0;
+    if (level >= 2) takeStock(city, BASIC_GOODS.find((good) => (city.resources[good] || 0) > 0) || "pottery", 1);
+    if (level >= 5) takeStock(city, LUXURY_GOODS.find((good) => (city.resources[good] || 0) > 0) || "furniture", 1);
+    if (level >= 10) takeStock(city, EXOTIC_GOODS.find((good) => (city.resources[good] || 0) > 0) || "art", level >= 13 ? 2 : 1);
+  }
+  city.resources.food = FOOD_TYPES.reduce((sum, good) => sum + (city.resources[good] || 0), 0);
+  if (got >= eat) {
+    notes.push(`${city.name} ate ${got} food${foods.length > 1 ? ` across ${foods.length} kinds` : ""}.`);
+    if (foods.length > 1) city.health = Math.min(10, city.health + 1);
   } else {
     city.health = Math.max(0, city.health - 2);
     city.unrest = Math.min(10, city.unrest + 2);
@@ -654,12 +768,26 @@ export function feedPeople(city, notes) {
   }
 }
 
-export function updateGods(city, notes) {
+export function godCoverage(city) {
+  const houses = city.buildings.filter((b) => b.type === "housing");
+  const levels = {};
   for (const god of GODS) {
-    const temples = city.buildings.filter((b) => b.type === "temple" && b.god === god.id && staffRatio(city, b) >= 0.4);
+    const covered = houses.filter((house) => (house.services?.gods || []).includes(god.id)).length;
+    levels[god.id] = covered >= 60 ? 3 : covered >= 40 ? 2 : covered >= 20 ? 1 : 0;
+  }
+  city.godLevels = levels;
+  return levels;
+}
+
+export function updateGods(city, notes) {
+  computeHouseServices(city);
+  godCoverage(city);
+  for (const god of GODS) {
+    const temples = city.buildings.filter((b) => (b.type === "temple" || b.type === "shrine") && b.god === god.id && staffRatio(city, b) >= 0.4);
     if (temples.length) city.gods[god.id] = Math.min(100, city.gods[god.id] + 4 + temples.length);
     else city.gods[god.id] = Math.max(0, city.gods[god.id] - 3);
   }
+  if ((city.godLevels?.bacchus || 0) >= 3) city.sentiment = Math.min(100, (city.sentiment || 50) + 2);
   const avg = averageGods(city);
   city.godMood = avg;
   if (city.gods.ceres <= 25) notes.push(`Ceres is angry with ${city.name}. Harvests suffer.`);
@@ -718,7 +846,8 @@ export function collectTaxesAndWages(city, notes) {
     if ((house.services?.tax || 0) > 0) taxedPeople += house.residents || 0;
   }
   const mercury = city.gods.mercury >= 70 ? 1.15 : 1;
-  const income = Math.round(taxedPeople * 8 * tax.rate * mercury);
+  const jupiterTax = (city.godLevels?.jupiter || 0) >= 2 ? 1.1 : 1;
+  const income = Math.round(taxedPeople * 8 * tax.rate * mercury * jupiterTax);
   city.resources.coins += income;
   if (income) notes.push(`${city.name} collected ${income} coins from ${taxedPeople} taxed residents.`);
   else if (city.population > 0) notes.push(`${city.name} collected little tax: forums are not reaching houses.`);
@@ -909,10 +1038,80 @@ export function migrate(city, notes) {
   recountCity(city);
 }
 
+function coverageShare(houses, test) {
+  if (!houses.length) return 0;
+  return houses.filter(test).length / houses.length;
+}
+
+export function prosperityRating(city) {
+  if ((city.resources?.coins || 0) < 0) return 0;
+  const houses = city.buildings.filter((b) => b.type === "housing" && (b.level || 0) > 0);
+  if (!houses.length) return 0;
+  const points = houses.reduce((sum, house) => sum + (HOUSE_LEVELS[house.level || 0]?.prosperity || 0), 0);
+  return Math.round(points / houses.length);
+}
+
+export function cultureRating(city) {
+  const houses = city.buildings.filter((b) => b.type === "housing");
+  computeHouseServices(city);
+  const health =
+    coverageShare(houses, (h) => h.services?.barber) * 25 +
+    coverageShare(houses, (h) => h.services?.baths) * 25 +
+    coverageShare(houses, (h) => h.services?.clinic) * 25 +
+    coverageShare(houses, (h) => h.services?.hospital) * 25;
+  const religion = GODS.reduce((sum, god) => sum + coverageShare(houses, (h) => (h.services?.gods || []).includes(god.id)) * 20, 0);
+  const education = coverageShare(houses, (h) => h.services?.school) * 70 + coverageShare(houses, (h) => h.services?.library) * 30;
+  const entertainment =
+    coverageShare(houses, (h) => city.buildings.some((b) => b.type === "odeum") && (h.services?.entertainment || 0) >= 15) * 15 +
+    coverageShare(houses, (h) => (h.services?.entertainment || 0) >= 20) * 20 +
+    coverageShare(houses, (h) => (h.services?.entertainment || 0) >= 25) * 25 +
+    coverageShare(houses, (h) => city.buildings.some((b) => b.type === "coliseum")) * 15 +
+    coverageShare(houses, (h) => city.buildings.some((b) => b.type === "circus")) * 10;
+  const cats = [health, religion, education, Math.min(100, entertainment)];
+  const base = Math.min(...cats);
+  const bonus = cats.reduce((sum, value) => {
+    const gap = value - base;
+    return sum + (gap > 20 ? 5 : gap / 4);
+  }, 0);
+  return Math.max(0, Math.min(100, Math.round(base + bonus)));
+}
+
+export function updateSecurity(city) {
+  const crime = (city.crime || 0) > 0;
+  city.quietMonths = crime ? 0 : (city.quietMonths || 0) + 1;
+  if (crime) city.security = Math.max(0, (city.security || 0) - 8);
+  else if ((city.quietMonths || 0) >= 6 || (city.security || 0) < 50) city.security = Math.min(securityCap(city), (city.security || 0) + 4);
+  else city.security = Math.min(securityCap(city), city.security || 0);
+}
+
+function securityCap(city) {
+  const walls = city.buildings.filter((b) => b.type === "wall").length;
+  if (walls < 4) return 50;
+  const unimportant = new Set(["wheat", "vegetables", "olives", "vineyard", "stables", "claypit", "sandpit", "timberyard", "ironmine", "goldmine", "marblequarry", "well", "fountain", "pump", "aqueduct", "garden", "statue", "plaza", "fort", "barracks"]);
+  const important = city.buildings.filter((b) => !unimportant.has(b.type) && b.type !== "road" && b.type !== "wall");
+  if (!important.length) return 50;
+  const protectedCount = important.filter((b) => b.services?.walls || walls >= 8).length;
+  return Math.round(50 + 60 * (protectedCount / important.length));
+}
+
+export function updateFavour(city, season = 1) {
+  city.favor = city.favor ?? 50;
+  if (season > 1 && season % 4 === 1) city.favor = Math.max(0, city.favor - 1);
+  if ((city.resources.coins || 0) < 0) {
+    city.debtMonths = (city.debtMonths || 0) + 1;
+    if (city.debtMonths > 2) city.favor = Math.max(0, city.favor - 2);
+  } else city.debtMonths = 0;
+  if ((city.godLevels?.jupiter || 0) >= 1 && city.favor < 50) city.favor = Math.min(100, city.favor + 0);
+}
+
 export function cityRatings(city) {
   const houses = city.buildings.filter((b) => b.type === "housing");
   const labor = laborReport(city);
   const avgLevel = houses.length ? houses.reduce((s, h) => s + (h.level || 0), 0) / houses.length : 0;
+  const prosperity = prosperityRating(city);
+  const culture = cultureRating(city);
+  city.prosperity = prosperity;
+  city.culture = culture;
   return {
     living: Math.round((city.sentiment || 50) / 10),
     sentiment: city.sentiment || 50,
@@ -927,7 +1126,12 @@ export function cityRatings(city) {
     crime: city.crime || 0,
     luxury: city.luxury || 0,
     poverty: city.poverty || 0,
-    fire: city.risk || 0
+    fire: city.risk || 0,
+    prosperity,
+    culture,
+    security: city.security || 0,
+    favor: city.favor || 0,
+    godLevels: city.godLevels || {}
   };
 }
 
@@ -952,6 +1156,11 @@ export function tickCity(state, city) {
   updateLuxuryPoverty(city, notes);
   recountCity(city);
   migrate(city, notes);
+  godCoverage(city);
+  updateSecurity(city);
+  updateFavour(city, state?.season || 1);
+  city.prosperity = prosperityRating(city);
+  city.culture = cultureRating(city);
   city.lastFlows = JSON.parse(JSON.stringify(city.flows || {}));
   for (const good of FLOW_GOODS) {
     const flow = flowOf(city, good);
@@ -963,7 +1172,7 @@ export function tickCity(state, city) {
   recordHistory(state, city);
   city.health = Math.max(0, Math.min(10, city.health));
   city.unrest = Math.max(0, Math.min(10, city.unrest));
-  city.resources.food = (city.resources.wheat || 0) + (city.resources.olives || 0);
+  city.resources.food = FOOD_TYPES.reduce((sum, good) => sum + (city.resources[good] || 0), 0);
 
   if (city.tributeTo) {
     const overlord = state.cities[city.tributeTo];
