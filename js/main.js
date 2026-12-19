@@ -9,9 +9,9 @@ const api = {
   hasSave() {
     return Boolean(loadSave());
   },
-  newGame(selectedIds, cityPicks) {
+  newGame(selectedIds, cityPicks, options) {
     clearSave();
-    this.state = createNewGame(selectedIds, cityPicks);
+    this.state = createNewGame(selectedIds, cityPicks, options);
     writeSave(this.state);
   },
   continueGame() {

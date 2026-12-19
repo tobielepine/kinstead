@@ -135,6 +135,15 @@ function emptyResources() {
     spice: 0,
     incense: 0,
     perfume: 0,
+    meat: 0,
+    wool: 0,
+    clothing: 0,
+    salt: 0,
+    honey: 0,
+    furs: 0,
+    ivory: 0,
+    papyrus: 0,
+    cosmetics: 0,
     horses: 0,
     ships: 0,
     coins: 2500
@@ -206,7 +215,7 @@ function createCity(player, founding) {
   };
 }
 
-export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS, cityPicks = {}) {
+export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS, cityPicks = {}, options = {}) {
   const rosterIds = [...new Set(selectedIds)].filter((id) => playerById(id)).slice(0, MAX_PLAYERS);
   if (rosterIds.length < MIN_PLAYERS) {
     throw new Error("A family game needs at least 2 players.");
@@ -228,6 +237,7 @@ export function createNewGame(selectedIds = DEFAULT_PLAYER_IDS, cityPicks = {}) 
     familyId,
     rosterIds,
     cityPicks: picks,
+    sandbox: Boolean(options.sandbox),
     revision: 1,
     season: 1,
     turnIndex: 0,
@@ -301,7 +311,10 @@ export function contestStrength(state, ownerId) {
   const player = state.players[ownerId];
   let strength = 1 + Math.floor((city.resources.weapons || 0) / 2) + Math.floor(city.population / 8);
   if (city.buildings.some((b) => b.type === "barracks")) strength += 3;
-  if (city.buildings.some((b) => b.type === "fort")) strength += 4;
+  if (city.buildings.some((b) => b.type === "fort" || b.type === "lightfort" || b.type === "heavyfort" || b.type === "missilefort")) strength += 4;
+  if (city.buildings.some((b) => b.type === "cavalryfort") && (city.resources.horses || 0) >= 2) strength += 3;
+  if (city.buildings.some((b) => b.type === "messhall")) strength += 1;
+  if (city.buildings.some((b) => b.type === "drillyard")) strength += 2;
   if ((city.resources.horses || 0) >= 2) strength += 1;
   if ((city.resources.ships || 0) >= 1) strength += 1;
   if ((city.resources.ironware || 0) >= 2) strength += 1;
@@ -350,7 +363,8 @@ export function placeBuilding(state, type, x, y) {
     bump(next, city);
     return { ok: true, state: next };
   }
-  const building = { id: `b-${type}-${x}-${y}`, type, x, y, level: 0, residents: 0 };
+  const housing = Boolean(BUILDINGS[type].housing);
+  const building = { id: `b-${type}-${x}-${y}`, type: housing ? "housing" : type, kind: type, x, y, level: BUILDINGS[type].startLevel || 0, residents: 0 };
   if (type === "temple" || type === "shrine") {
     building.god = city.nextTempleGod;
     const order = GODS.map((g) => g.id);
@@ -360,7 +374,7 @@ export function placeBuilding(state, type, x, y) {
   tile.bush = false;
   if (type !== "road") next.actionsLeft -= 1;
   next.players[player.id].builds += 1;
-  if (type === "housing") {
+  if (housing) {
     recountCity(city);
     if (city.population < 6) building.residents = 2;
   }
@@ -813,6 +827,21 @@ export function sendGift(state, empireId) {
   return { ok: true, state: next };
 }
 
+export function offerAlliance(state, empireId) {
+  const next = clone(state);
+  const city = cityOf(next);
+  const partner = empireById(next, empireId);
+  if (!partner) return { ok: false, reason: "Unknown province city.", state };
+  if (next.actionsLeft <= 0) return { ok: false, reason: "No actions left this turn.", state };
+  if ((partner.relation || 50) < 55) return { ok: false, reason: `${partner.name} wants better relations before an alliance.`, state };
+  partner.relation = Math.min(100, (partner.relation || 50) + 6);
+  partner.allied = true;
+  next.actionsLeft -= 1;
+  log(next, `${city.name} made an alliance with ${partner.name}.`);
+  bump(next, city);
+  return { ok: true, state: next };
+}
+
 export function navyPatrol(state) {
   const next = clone(state);
   const city = cityOf(next);
@@ -1163,7 +1192,7 @@ export function endTurn(state) {
         c.lastChallengeResult = result;
         seasonNotes.push(result.text);
       }
-      if (!c.challenge && c.seasonsSinceChallenge >= 2) {
+      if (!next.sandbox && !c.challenge && c.seasonsSinceChallenge >= 2) {
         startChallenge(next, c);
         c.seasonsSinceChallenge = 0;
       }

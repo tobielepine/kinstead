@@ -289,7 +289,11 @@ function drawRoad(ctx, city, building, camX, camY, tilePx, originX, originY) {
     [1, 0],
     [0, 1],
     [-1, 0],
-    [0, -1]
+    [0, -1],
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1]
   ];
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -340,6 +344,8 @@ function drawFarm(ctx, px, py, tilePx, crop) {
   }
 }
 
+const BUILDING_DECOR = new Set(["hedge", "tallhedge", "shrub", "smalltree", "midtree", "talltree", "obelisk", "bust", "hunterstatue", "riderstatue", "chariotstatue", "wingedstatue", "bench", "milestone", "courtyard", "colonnade", "garden", "statue"]);
+
 function drawBuilding(ctx, building, px, py, tilePx) {
   ctx.fillStyle = "rgba(28, 22, 14, 0.22)";
   ctx.beginPath();
@@ -370,6 +376,19 @@ function drawBuilding(ctx, building, px, py, tilePx) {
       ctx.fillRect(px + tilePx * ox, py - tilePx * 0.28, tilePx * 0.05, tilePx * 0.26);
     }
     drawRoof(ctx, px, py, tilePx, 0.38, 0.3, 0.3, "#c4922a");
+    return;
+  }
+  if (BUILDING_DECOR.has(building.type)) {
+    if (building.type.includes("tree") || building.type === "shrub" || building.type === "hedge" || building.type === "tallhedge") {
+      drawTree(ctx, px, py, tilePx, building.type.includes("tree") ? "cypress" : "olive", building.type === "talltree" || building.type === "tallhedge" ? 1.1 : 0.7);
+    } else {
+      ctx.fillStyle = "#d8c49a";
+      ctx.fillRect(px - tilePx * 0.08, py - tilePx * 0.28, tilePx * 0.16, tilePx * 0.28);
+      ctx.fillStyle = "#c4922a";
+      ctx.beginPath();
+      ctx.arc(px, py - tilePx * 0.32, tilePx * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
     return;
   }
   if (building.type === "housing") {
@@ -411,7 +430,7 @@ function drawBuilding(ctx, building, px, py, tilePx) {
   drawRoof(ctx, px, py, tilePx, 0.32, 0.24, 0.26, building.type === "forum" ? "#8a6a32" : "#6d5a3a");
 }
 
-export function paintCity(canvas, city, camX, camY, tilePx, selected) {
+export function paintCity(canvas, city, camX, camY, tilePx, selected, overlay = "none") {
   const ctx = canvas.getContext("2d");
   const width = canvas.width;
   const height = canvas.height;
@@ -463,6 +482,32 @@ export function paintCity(canvas, city, camX, camY, tilePx, selected) {
   for (const building of buildings) {
     const p = isoPoint(building.x, building.y, camX, camY, tilePx, originX, originY);
     drawBuilding(ctx, building, p.x, p.y, tilePx);
+  }
+
+  if (overlay && overlay !== "none") {
+    for (const house of city.buildings.filter((b) => b.type === "housing")) {
+      const p = isoPoint(house.x, house.y, camX, camY, tilePx, originX, originY);
+      let ok = true;
+      if (overlay === "water") ok = (house.services?.water || 0) > 0;
+      if (overlay === "food") ok = (house.services?.food || 0) > 0;
+      if (overlay === "religion") ok = (house.services?.religion || 0) > 0;
+      if (overlay === "crime") ok = (city.crime || 0) < 5;
+      if (overlay === "fire") ok = (city.risk || 0) < 4;
+      ctx.fillStyle = ok ? "rgba(70, 150, 80, 0.35)" : "rgba(170, 50, 40, 0.4)";
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, tilePx * 0.28, tilePx * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  for (const person of city.speakers || []) {
+    const p = isoPoint(person.x, person.y, camX, camY, tilePx, originX, originY);
+    ctx.fillStyle = "#f4ead7";
+    ctx.beginPath();
+    ctx.arc(p.x + tilePx * 0.18, p.y - tilePx * 0.22, Math.max(3, tilePx * 0.08), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#3d2a1f";
+    ctx.fillRect(p.x + tilePx * 0.15, p.y - tilePx * 0.16, Math.max(2, tilePx * 0.06), tilePx * 0.16);
   }
 
   if (selected) {

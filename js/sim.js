@@ -25,13 +25,15 @@ export function inBounds(x, y) {
   return x >= 0 && y >= 0 && x < COLS && y < ROWS;
 }
 
-export function neighbors(x, y) {
-  return [
+export function neighbors(x, y, diagonal = false) {
+  const dirs = [
     [x + 1, y],
     [x - 1, y],
     [x, y + 1],
     [x, y - 1]
-  ].filter(([nx, ny]) => inBounds(nx, ny));
+  ];
+  if (diagonal) dirs.push([x + 1, y + 1], [x + 1, y - 1], [x - 1, y + 1], [x - 1, y - 1]);
+  return dirs.filter(([nx, ny]) => inBounds(nx, ny));
 }
 
 export function getTile(city, x, y) {
@@ -43,16 +45,17 @@ export function buildingAt(city, x, y) {
 }
 
 export function isRoad(city, x, y) {
-  return buildingAt(city, x, y)?.type === "road";
+  const type = buildingAt(city, x, y)?.type;
+  return type === "road" || type === "plaza";
 }
 
 export function adjacentToRoad(city, x, y) {
-  return neighbors(x, y).some(([nx, ny]) => isRoad(city, nx, ny));
+  return neighbors(x, y, true).some(([nx, ny]) => isRoad(city, nx, ny));
 }
 
 function roadStarts(city, x, y) {
   if (isRoad(city, x, y)) return [[x, y]];
-  return neighbors(x, y).filter(([nx, ny]) => isRoad(city, nx, ny));
+  return neighbors(x, y, true).filter(([nx, ny]) => isRoad(city, nx, ny));
 }
 
 export function walkRoads(city, x, y, range = WALKER_RANGE) {
@@ -69,7 +72,7 @@ export function walkRoads(city, x, y, range = WALKER_RANGE) {
     const [cx, cy, dist] = queue.shift();
     covered.push([cx, cy]);
     if (dist >= range) continue;
-    for (const [nx, ny] of neighbors(cx, cy)) {
+    for (const [nx, ny] of neighbors(cx, cy, true)) {
       if (!isRoad(city, nx, ny)) continue;
       const key = `${nx},${ny}`;
       if (seen.has(key)) continue;
@@ -440,7 +443,7 @@ export function computeHouseServices(city) {
     if (b.type === "reservoir") {
       for (const house of reached) house.services.water = Math.max(house.services.water, 3);
     }
-    if (b.type === "market" && b.marketFood) {
+    if ((b.type === "market" || b.type === "basicmarket" || b.type === "luxurymarket" || b.type === "exoticmarket") && (b.marketFood || b.marketGoods)) {
       for (const house of reached) {
         house.services.food = Math.max(house.services.food, b.marketFood || 0);
         for (const good of [...BASIC_GOODS, ...LUXURY_GOODS, ...EXOTIC_GOODS]) {
@@ -647,6 +650,8 @@ export function runIndustry(city, notes) {
     if (b.type === "ironmine") deliverToStorage(city, b, "iron", Math.round(def.iron * scale * (mercury >= 1 ? 2 : 1)), "warehouse");
     if (b.type === "goldmine") deliverToStorage(city, b, "gold", Math.round((def.gold || 4) * scale * (mercury >= 1 ? 2 : 1)), "warehouse");
     if (b.type === "marblequarry") deliverToStorage(city, b, "marble", Math.round((def.marble || 3) * scale * (mercury >= 1 ? 2 : 1)), "warehouse");
+    if (b.type === "cattle") deliverToStorage(city, b, "meat", Math.round((BUILDINGS.cattle.meat || 4) * scale), "granary");
+    if (b.type === "sheep") deliverToStorage(city, b, "wool", Math.round((BUILDINGS.sheep.wool || 4) * scale), "warehouse");
     if (b.type === "vineyard") {
       const grown = Math.round(def.grapes * scale * harvestBonus * ((city.godLevels?.ceres || 0) >= 1 ? 1.08 : 1));
       deliverToStorage(city, b, "grapes", grown, "warehouse");
@@ -667,6 +672,7 @@ export function runIndustry(city, notes) {
 
   const workshops = [
     ["pottery", "clay", "pottery"],
+    ["clothing", "wool", "clothing"],
     ["glassworks", "sand", "glass"],
     ["furniture", "timber", "furniture"],
     ["oilworks", "olives", "oil"],
@@ -716,7 +722,7 @@ export function runMarkets(city, notes) {
     if (b.type === "actor" && staffRatio(city, b) >= 0.5) city.actors += 1;
     if (b.type === "gladiator" && staffRatio(city, b) >= 0.5) city.gladiators += 1;
   }
-  for (const market of city.buildings.filter((b) => b.type === "market")) {
+  for (const market of city.buildings.filter((b) => b.type === "market" || b.type === "basicmarket" || b.type === "luxurymarket" || b.type === "exoticmarket")) {
     market.marketFood = 0;
     market.marketGoods = {};
     if (staffRatio(city, market) < 0.5) continue;
@@ -1135,6 +1141,25 @@ export function cityRatings(city) {
   };
 }
 
+export function cityProblems(city) {
+  const speakers = [];
+  for (const house of city.buildings.filter((b) => b.type === "housing" && (b.residents || 0) > 0)) {
+    if (!house.services?.road) speakers.push({ x: house.x, y: house.y, text: "This house has no road." });
+    else if (!(house.services?.water > 0)) speakers.push({ x: house.x, y: house.y, text: "This house has no water." });
+    else if (!(house.services?.food > 0)) speakers.push({ x: house.x, y: house.y, text: "This house has no food from a market." });
+    else if ((house.level || 0) >= 2 && !(house.services?.basic > 0)) speakers.push({ x: house.x, y: house.y, text: "This house wants basic goods." });
+  }
+  if ((city.crime || 0) >= 5) {
+    const house = city.buildings.find((b) => b.type === "housing");
+    if (house) speakers.push({ x: house.x, y: house.y, text: "Crime is high in these streets." });
+  }
+  if ((city.resources.food || 0) <= 0 && city.population > 0) {
+    const granary = city.buildings.find((b) => b.type === "granary");
+    if (granary) speakers.push({ x: granary.x, y: granary.y, text: "The granary is empty." });
+  }
+  return speakers.slice(0, 12);
+}
+
 export function tickCity(state, city) {
   const notes = [];
   city.flows = city.flows || {};
@@ -1161,6 +1186,7 @@ export function tickCity(state, city) {
   updateFavour(city, state?.season || 1);
   city.prosperity = prosperityRating(city);
   city.culture = cultureRating(city);
+  city.speakers = cityProblems(city);
   city.lastFlows = JSON.parse(JSON.stringify(city.flows || {}));
   for (const good of FLOW_GOODS) {
     const flow = flowOf(city, good);

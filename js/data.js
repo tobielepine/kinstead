@@ -34,12 +34,12 @@ export const SERVICE_RANGE = {
   reservoir: 48
 };
 
-export const FARM_TYPES = ["wheat", "vegetables", "olives", "vineyard"];
+export const FARM_TYPES = ["wheat", "vegetables", "olives", "vineyard", "wheatfield", "vegfield", "olivegrove", "grapefield", "cattle", "sheep", "cattlepasture", "sheeppasture"];
 
-export const BASIC_GOODS = ["pottery", "oil", "glass"];
+export const BASIC_GOODS = ["pottery", "oil", "glass", "clothing"];
 export const LUXURY_GOODS = ["furniture", "wine", "ironware", "jewelry"];
 export const EXOTIC_GOODS = ["art", "amber", "silk", "spice", "incense", "perfume"];
-export const FOOD_TYPES = ["wheat", "vegetables", "olives"];
+export const FOOD_TYPES = ["wheat", "vegetables", "olives", "meat"];
 
 export const ENTERTAINMENT_POINTS = {
   odeum: 15,
@@ -953,7 +953,48 @@ export const BUILDINGS = {
     labor: null,
     shore: true,
     desc: "Crosses water. A bridge is a gap unless a wall covers one side."
-  }
+  },
+  insula: { id: "insula", name: "Insula lot", short: "Insula", cost: { coins: 45 }, unlockTech: null, jobs: 0, labor: null, housing: true, startLevel: 1, desc: "Pleb housing lot. It grows from a small insula." },
+  domus: { id: "domus", name: "Domus lot", short: "Domus", cost: { coins: 65 }, unlockTech: null, jobs: 0, labor: null, housing: true, startLevel: 4, desc: "Equite housing lot. It starts as a small domus." },
+  villa: { id: "villa", name: "Villa lot", short: "Villa", cost: { coins: 100 }, unlockTech: null, jobs: 0, labor: null, housing: true, startLevel: 7, desc: "Patrician housing lot. It starts as a small villa." },
+  wheatfield: { id: "wheatfield", name: "Grain field", short: "Field", cost: { coins: 20 }, unlockTech: null, jobs: 0, labor: null, desc: "Fertile grain field beside a wheat farm." },
+  vegfield: { id: "vegfield", name: "Vegetable field", short: "Patch", cost: { coins: 20 }, unlockTech: null, jobs: 0, labor: null, desc: "Fertile vegetable field." },
+  olivegrove: { id: "olivegrove", name: "Olive grove", short: "Grove", cost: { coins: 25 }, unlockTech: null, jobs: 0, labor: null, desc: "Olive grove on fertile land." },
+  grapefield: { id: "grapefield", name: "Grape field", short: "Vines", cost: { coins: 25 }, unlockTech: null, jobs: 0, labor: null, desc: "Extra vines for a grape farm." },
+  cattle: { id: "cattle", name: "Cattle farm", short: "Cattle", cost: { coins: 40 }, unlockTech: null, jobs: 33, labor: "food", meat: 4, desc: "Raises cattle for meat." },
+  sheep: { id: "sheep", name: "Sheep farm", short: "Sheep", cost: { coins: 40 }, unlockTech: null, jobs: 31, labor: "food", wool: 4, desc: "Raises sheep for wool." },
+  cattlepasture: { id: "cattlepasture", name: "Cattle pasture", short: "Pasture", cost: { coins: 15 }, unlockTech: null, jobs: 0, labor: null, desc: "Pasture for a cattle farm." },
+  sheeppasture: { id: "sheeppasture", name: "Sheep pasture", short: "Fold", cost: { coins: 15 }, unlockTech: null, jobs: 0, labor: null, desc: "Pasture for a sheep farm." },
+  clothing: { id: "clothing", name: "Clothing workshop", short: "Cloth", cost: { coins: 50 }, unlockTech: null, jobs: 40, labor: "industry", consumes: { wool: 3 }, clothing: 3, desc: "Turns wool into clothing." },
+  basicmarket: { id: "basicmarket", name: "Basic goods market", short: "Basics", cost: { coins: 175 }, unlockTech: null, jobs: 27, labor: "food", service: "goods", desc: "Sells pottery, oil, and glass." },
+  luxurymarket: { id: "luxurymarket", name: "Luxury market", short: "Luxury", cost: { coins: 225 }, unlockTech: null, jobs: 31, labor: "food", service: "goods", desc: "Sells furniture, wine, utensils, and jewelry." },
+  exoticmarket: { id: "exoticmarket", name: "Exotic market", short: "Exotic", cost: { coins: 300 }, unlockTech: null, jobs: 39, labor: "food", service: "goods", desc: "Sells imported exotic goods." },
+  messhall: { id: "messhall", name: "Mess hall", short: "Mess", cost: { coins: 100 }, unlockTech: "metallurgy", jobs: 38, labor: "industry", desc: "Feeds soldiers. Forts fight better when it is staffed." },
+  drillyard: { id: "drillyard", name: "Drill yard", short: "Drill", cost: { coins: 300 }, unlockTech: "metallurgy", jobs: 54, labor: "government", desc: "Trains cohorts." },
+  lightfort: { id: "lightfort", name: "Light infantry fort", short: "Light", cost: { coins: 600 }, unlockTech: "metallurgy", jobs: 0, labor: null, desc: "Light infantry fort." },
+  heavyfort: { id: "heavyfort", name: "Heavy infantry fort", short: "Heavy", cost: { coins: 750 }, unlockTech: "metallurgy", jobs: 0, labor: null, desc: "Heavy infantry fort." },
+  cavalryfort: { id: "cavalryfort", name: "Cavalry fort", short: "Horse", cost: { coins: 750 }, unlockTech: "metallurgy", jobs: 0, labor: null, desc: "Cavalry fort. Needs horses." },
+  missilefort: { id: "missilefort", name: "Missile fort", short: "Bow", cost: { coins: 600 }, unlockTech: "metallurgy", jobs: 0, labor: null, desc: "Missile auxilia fort." },
+  governorvilla: { id: "governorvilla", name: "Governor's villa", short: "Villa", cost: { coins: 200 }, unlockTech: "masonry", jobs: 3, labor: "government", desc: "One governor residence." },
+  governormansion: { id: "governormansion", name: "Governor's mansion", short: "Hall", cost: { coins: 300 }, unlockTech: "masonry", jobs: 3, labor: "government", desc: "Larger governor residence." },
+  governorestate: { id: "governorestate", name: "Governor's estate", short: "Estate", cost: { coins: 400 }, unlockTech: "masonry", jobs: 3, labor: "government", desc: "Largest governor residence." },
+  shipbridge: { id: "shipbridge", name: "Ship bridge", short: "Pontoon", cost: { coins: 720 }, unlockTech: null, jobs: 0, labor: null, shore: true, desc: "A longer crossing over water." },
+  hedge: { id: "hedge", name: "Hedge", short: "Hedge", cost: { coins: 20 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Low hedge." },
+  tallhedge: { id: "tallhedge", name: "Tall hedge", short: "Hedge", cost: { coins: 40 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Tall hedge." },
+  shrub: { id: "shrub", name: "Garden shrub", short: "Shrub", cost: { coins: 20 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Planted shrub." },
+  smalltree: { id: "smalltree", name: "Small tree", short: "Tree", cost: { coins: 30 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Planted small tree." },
+  midtree: { id: "midtree", name: "Medium tree", short: "Tree", cost: { coins: 45 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Planted medium tree." },
+  talltree: { id: "talltree", name: "Large tree", short: "Tree", cost: { coins: 60 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Planted large tree." },
+  obelisk: { id: "obelisk", name: "Obelisk", short: "Obelisk", cost: { coins: 100 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Stone obelisk." },
+  bust: { id: "bust", name: "Bust", short: "Bust", cost: { coins: 25 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Portrait bust." },
+  hunterstatue: { id: "hunterstatue", name: "Hunter statue", short: "Hunter", cost: { coins: 50 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Hunter statue." },
+  riderstatue: { id: "riderstatue", name: "Rider statue", short: "Rider", cost: { coins: 65 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Rider statue." },
+  chariotstatue: { id: "chariotstatue", name: "Chariot statue", short: "Chariot", cost: { coins: 100 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Chariot statue." },
+  wingedstatue: { id: "wingedstatue", name: "Winged statue", short: "Winged", cost: { coins: 200 }, unlockTech: "masonry", jobs: 0, labor: null, decor: true, desc: "Winged statue. Needs marble." },
+  bench: { id: "bench", name: "Stone bench", short: "Bench", cost: { coins: 10 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Seat beside a plaza." },
+  milestone: { id: "milestone", name: "Milestone", short: "Mile", cost: { coins: 8 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Road marker." },
+  courtyard: { id: "courtyard", name: "Courtyard", short: "Court", cost: { coins: 30 }, unlockTech: null, jobs: 0, labor: null, decor: true, desc: "Open courtyard garden." },
+  colonnade: { id: "colonnade", name: "Colonnade", short: "Columns", cost: { coins: 80 }, unlockTech: "masonry", jobs: 0, labor: null, decor: true, desc: "Decorative colonnade." }
 };
 
 export const HOUSE_LEVELS = [
@@ -1114,8 +1155,8 @@ export const FUTURE_HOOKS = {
 const SEA_STOCK = { wheat: 24, olives: 14, grapes: 6, clay: 6, timber: 8, iron: 3, pottery: 4, furniture: 2, oil: 2, wine: 2, art: 1, ironware: 1, weapons: 1 };
 const RIVER_STOCK = { wheat: 16, olives: 10, grapes: 8, clay: 14, timber: 14, iron: 4, pottery: 6, furniture: 3, oil: 1, wine: 3, art: 1, ironware: 2, weapons: 1 };
 const INLAND_STOCK = { wheat: 12, olives: 6, grapes: 4, clay: 8, timber: 18, iron: 10, pottery: 3, furniture: 2, oil: 1, wine: 1, art: 2, ironware: 3, weapons: 2 };
-const BUY = { wheat: 12, vegetables: 13, olives: 22, grapes: 20, clay: 19, sand: 18, timber: 27, iron: 25, gold: 29, marble: 50, pottery: 52, glass: 50, furniture: 70, oil: 54, wine: 72, jewelry: 74, art: 80, ironware: 68, weapons: 106, armor: 100, amber: 150, silk: 180, spice: 180, incense: 180, perfume: 180 };
-const SELL = { wheat: 14, vegetables: 16, olives: 26, grapes: 24, clay: 23, sand: 22, timber: 32, iron: 30, gold: 35, marble: 60, pottery: 62, glass: 60, furniture: 84, oil: 65, wine: 86, jewelry: 89, art: 96, ironware: 82, weapons: 127, armor: 120, amber: 130, silk: 150, spice: 150, incense: 150, perfume: 150 };
+const BUY = { wheat: 12, vegetables: 13, olives: 22, grapes: 20, clay: 19, sand: 18, timber: 27, iron: 25, gold: 29, marble: 50, pottery: 52, glass: 50, furniture: 70, oil: 54, wine: 72, jewelry: 74, art: 80, ironware: 68, weapons: 106, armor: 100, amber: 150, silk: 180, spice: 180, incense: 180, perfume: 180, meat: 14, wool: 23, clothing: 56, salt: 150, honey: 180, furs: 180, ivory: 180, papyrus: 180, cosmetics: 180 };
+const SELL = { wheat: 14, vegetables: 16, olives: 26, grapes: 24, clay: 23, sand: 22, timber: 32, iron: 30, gold: 35, marble: 60, pottery: 62, glass: 60, furniture: 84, oil: 65, wine: 86, jewelry: 89, art: 96, ironware: 82, weapons: 127, armor: 120, amber: 130, silk: 150, spice: 150, incense: 150, perfume: 150, meat: 17, wool: 27, clothing: 67, salt: 130, honey: 150, furs: 150, ivory: 150, papyrus: 150, cosmetics: 150 };
 
 function foundingCity(partial) {
   const stock = partial.setting === "sea" ? SEA_STOCK : partial.setting === "river" ? RIVER_STOCK : INLAND_STOCK;
@@ -1187,9 +1228,9 @@ export function assignCityPicks(rosterIds, picks = {}) {
   return assigned;
 }
 
-export const RAW_GOODS = ["wheat", "vegetables", "olives", "grapes", "clay", "sand", "timber", "iron", "gold", "marble"];
-export const FINISHED_GOODS = ["pottery", "glass", "furniture", "oil", "wine", "jewelry", "art", "ironware", "weapons", "armor"];
-export const TRADE_GOODS = [...RAW_GOODS, ...FINISHED_GOODS, "amber", "silk", "spice", "incense", "perfume"];
+export const RAW_GOODS = ["wheat", "vegetables", "olives", "meat", "grapes", "wool", "clay", "sand", "timber", "iron", "gold", "marble"];
+export const FINISHED_GOODS = ["pottery", "glass", "clothing", "furniture", "oil", "wine", "jewelry", "art", "ironware", "weapons", "armor"];
+export const TRADE_GOODS = [...RAW_GOODS, ...FINISHED_GOODS, "amber", "silk", "spice", "incense", "perfume", "salt", "honey", "furs", "ivory", "papyrus", "cosmetics"];
 
 export const RESOURCE_KEYS = [
   "wheat",
@@ -1218,6 +1259,15 @@ export const RESOURCE_KEYS = [
   "spice",
   "incense",
   "perfume",
+  "meat",
+  "wool",
+  "clothing",
+  "salt",
+  "honey",
+  "furs",
+  "ivory",
+  "papyrus",
+  "cosmetics",
   "horses",
   "ships",
   "coins"

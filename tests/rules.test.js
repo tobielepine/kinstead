@@ -597,6 +597,33 @@ test("city picks choose sea, river, and inland maps and leave the rest as trader
   assert.ok(!state.cities.grandma.tiles.some((tile) => tile.terrain === "water"));
 });
 
+test("catalog has more than 100 buildings and 30 resources", async () => {
+  const data = await import("../js/data.js");
+  assert.ok(Object.keys(data.BUILDINGS).length > 100, `buildings ${Object.keys(data.BUILDINGS).length}`);
+  assert.ok(data.RESOURCE_KEYS.length > 30, `resources ${data.RESOURCE_KEYS.length}`);
+});
+
+test("diagonal roads carry walkers and sandbox skips challenges", () => {
+  let state = createNewGame(["brother", "sister"], {}, { sandbox: true });
+  assert.equal(state.sandbox, true);
+  state.cities.brother.resources.coins = 4000;
+  state = placeBuilding(state, "road", 2, 2).state;
+  state = placeBuilding(state, "road", 3, 3).state;
+  if (state.cities.brother.tiles[3 * COLS + 2].bush) {
+    state.actionsLeft = 5;
+    state = clearLand(state, 2, 3).state;
+  }
+  state.actionsLeft = 5;
+  const house = placeBuilding(state, "insula", 2, 3);
+  assert.equal(house.ok, true, house.reason);
+  const city = house.state.cities.brother;
+  const lot = city.buildings.find((b) => b.type === "housing");
+  assert.equal(lot.kind, "insula");
+  const ended = endTurn(house.state);
+  assert.equal(ended.state.sandbox, true);
+  assert.equal(ended.state.cities.brother.challenge, null);
+});
+
 test("prosperity is the average house points and debt drops it to zero", () => {
   const city = createNewGame().cities.brother;
   city.buildings = [

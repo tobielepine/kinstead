@@ -28,6 +28,7 @@ import {
   moveBuilding,
   movePeople,
   offerToGods,
+  offerAlliance,
   placeBuilding,
   sellGoods,
   sendAid,
@@ -53,10 +54,11 @@ const TABS = [
 ];
 
 const BUILD_GROUPS = [
-  { id: "land", name: "Land", hint: "Clear brush, roads, houses, gardens", ids: ["clear", "road", "housing", "garden"] },
-  { id: "food", name: "Food", hint: "Farms, vines, wharf, granary, market", ids: ["wheat", "vegetables", "olives", "vineyard", "wharf", "granary", "market"] },
-  { id: "industry", name: "Industry", hint: "Raw goods and workshops", ids: ["claypit", "sandpit", "timberyard", "ironmine", "goldmine", "marblequarry", "pottery", "glassworks", "furniture", "oilworks", "jewelry", "wineworks", "artstudio", "ironworks", "weaponsmith", "armorworks", "warehouse"] },
-  { id: "forces", name: "Harbor and army", hint: "Docks, camels, stables, forts, navy", ids: ["dock", "caravan", "stables", "barracks", "fort", "navyyard"] },
+  { id: "land", name: "Land", hint: "Clear brush, roads, houses, gardens", ids: ["clear", "road", "housing", "insula", "domus", "villa", "garden"] },
+  { id: "food", name: "Food", hint: "Farms, fields, pastures, markets", ids: ["wheat", "wheatfield", "vegetables", "vegfield", "olives", "olivegrove", "vineyard", "grapefield", "cattle", "cattlepasture", "sheep", "sheeppasture", "wharf", "granary", "market", "basicmarket", "luxurymarket", "exoticmarket"] },
+  { id: "industry", name: "Industry", hint: "Raw goods and workshops", ids: ["claypit", "sandpit", "timberyard", "ironmine", "goldmine", "marblequarry", "pottery", "glassworks", "clothing", "furniture", "oilworks", "jewelry", "wineworks", "artstudio", "ironworks", "weaponsmith", "armorworks", "warehouse"] },
+  { id: "forces", name: "Harbor and army", hint: "Docks, forts, drill, navy", ids: ["dock", "caravan", "bridge", "shipbridge", "stables", "barracks", "messhall", "drillyard", "fort", "lightfort", "heavyfort", "cavalryfort", "missilefort", "navyyard", "wall", "tower", "gate"] },
+  { id: "decor", name: "Decoration", hint: "Trees, hedges, statues, plazas", ids: ["hedge", "tallhedge", "shrub", "smalltree", "midtree", "talltree", "obelisk", "bust", "statue", "hunterstatue", "riderstatue", "chariotstatue", "wingedstatue", "bench", "milestone", "courtyard", "colonnade", "plaza"] },
   { id: "safety", name: "Water and safety", hint: "Wells, fountains, watch, engineers", ids: ["well", "fountain", "pump", "reservoir", "prefecture", "engineer", "wall"] },
   { id: "gods", name: "Gods and shows", hint: "Temples, actors, theaters", ids: ["shrine", "temple", "odeum", "actor", "theater", "gladiator", "amphitheater", "coliseum"] },
   { id: "care", name: "Health and school", hint: "Baths, clinics, schools", ids: ["barber", "baths", "clinic", "hospital", "school", "library"] },
@@ -74,6 +76,8 @@ export function createUi(root, api) {
     giveGood: "clay",
     takeGood: "pottery",
     empireTarget: "",
+    overlay: "none",
+    sandbox: false,
     message: "",
     passDevice: false,
     godPick: "ceres",
@@ -168,6 +172,7 @@ export function createUi(root, api) {
             }).join("")}</div>
           </section>`;
         }).join("")}
+        <button data-act="sandbox" class="${view.sandbox ? "primary" : ""}">${view.sandbox ? "Sandbox on" : "Sandbox off"}</button>
         <button class="primary" data-act="new" ${view.setupIds.length < MIN_PLAYERS || view.setupIds.length > MAX_PLAYERS ? "disabled" : ""}>Start ${view.setupIds.length} cities</button>
         <button data-act="title">Back</button>
       </main>
@@ -298,11 +303,8 @@ export function createUi(root, api) {
               ${ADVISORS.map((a) => `<button data-advisor="${a.id}" class="${view.tab === "advise" && view.advisor === a.id ? "primary" : ""}">${a.name}</button>`).join("")}
             </div>
             <h2>Overlays</h2>
-            <div class="overlay-list">
-              <span>Mood <b>${snap.ratings.sentiment}</b></span>
-              <span>Health <b>${city.health}</b></span>
-              <span>Gods <b>${snap.ratings.gods}</b></span>
-              <span>Jobs <b>${snap.ratings.jobs}</b></span>
+            <div class="option-grid">
+              ${["none", "water", "food", "crime", "fire", "religion"].map((id) => `<button data-overlay="${id}" class="${view.overlay === id ? "primary" : ""}">${id === "none" ? "Map" : id}</button>`).join("")}
             </div>
             <h2>City options</h2>
             <div class="option-grid">
@@ -452,6 +454,7 @@ export function createUi(root, api) {
             <p>Finished products</p>
             ${FINISHED_GOODS.map((good) => `<button data-empire-sell="${good}">Sell 2 ${good} to ${partner.name}</button><button data-empire-buy="${good}">Buy 2 ${good} from ${partner.name}</button>`).join("")}
             <button data-act="empire-gift">Send a gift to ${partner.name}</button>
+          <button data-act="empire-ally">Offer alliance to ${partner.name}</button>
             <button data-act="navy-patrol">Send the navy on patrol</button>
           </div>`;
         })()}
@@ -528,6 +531,12 @@ export function createUi(root, api) {
       view.movingFrom = null;
       return;
     }
+    const speaker = (state.cities[state.rosterIds[state.turnIndex]].speakers || []).find((person) => person.x === x && person.y === y);
+    if (speaker && view.tab !== "build") {
+      view.message = speaker.text;
+      render();
+      return;
+    }
     if (view.tab === "build") {
       if (view.buildType === "clear") act(clearLand(state, x, y));
       else act(placeBuilding(state, view.buildType, x, y));
@@ -556,7 +565,7 @@ export function createUi(root, api) {
       canvas.width = width;
       canvas.height = height;
     }
-    paintCity(canvas, city, view.camX, view.camY, view.tilePx, view.selected);
+    paintCity(canvas, city, view.camX, view.camY, view.tilePx, view.selected, view.overlay);
   }
 
   function fitMap() {
@@ -582,6 +591,16 @@ export function createUi(root, api) {
       render();
       return;
     }
+    if (btn.dataset.act === "sandbox") {
+      view.sandbox = !view.sandbox;
+      render();
+      return;
+    }
+    if (btn.dataset.overlay) {
+      view.overlay = btn.dataset.overlay;
+      render();
+      return;
+    }
     if (btn.dataset.pick) {
       const [playerId, cityId] = btn.dataset.pick.split(":");
       view.setupPicks[playerId] = cityId;
@@ -599,7 +618,7 @@ export function createUi(root, api) {
       return;
     }
     if (btn.dataset.act === "new") {
-      api.newGame(view.setupIds, view.setupPicks);
+      api.newGame(view.setupIds, view.setupPicks, { sandbox: view.sandbox });
       view.screen = "play";
       view.tab = "build";
       view.buildType = "clear";
@@ -752,6 +771,7 @@ export function createUi(root, api) {
       "empire-buy-clay": () => empireBuy(state, view.empireTarget, "clay", 2),
       "empire-sell-oil": () => empireSell(state, view.empireTarget, "oil", 2),
       "empire-gift": () => sendGift(state, view.empireTarget),
+      "empire-ally": () => offerAlliance(state, view.empireTarget),
       "navy-patrol": () => navyPatrol(state),
       "aid-wheat": () => sendAid(state, target, "wheat"),
       "move-people": () => movePeople(state, target),
