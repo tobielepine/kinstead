@@ -619,25 +619,45 @@ const GROUND = {
   cleared: "#c4a066"
 };
 
+function tileFill(tile) {
+  if (!tile) return GROUND.grass;
+  if (tile.terrain === "water") return tile.waterKind === "sea" ? GROUND.sea : GROUND.river;
+  if (tile.terrain === "hill") return GROUND.hill;
+  if (tile.plaza) return GROUND.plaza;
+  if (tile.bush) return "#5f8a3c";
+  if (tile.empty) return GROUND.empty;
+  if (tile.terrain === "fertile") return "#6f9a48";
+  return "#6a9440";
+}
+
 export function cityGroundSvg(city, camX, camY, visCols, visRows, tilePx) {
-  const parts = [];
+  const w = visCols * tilePx;
+  const h = visRows * tilePx;
+  const parts = [`<rect width="${w}" height="${h}" fill="#5f8a3c"/>`];
+  const river = [];
   for (let y = camY; y < camY + visRows; y += 1) {
     for (let x = camX; x < camX + visCols; x += 1) {
       const tile = city.tiles[y * 162 + x];
-      if (!tile) continue;
-      let fill = GROUND.grass;
-      if (tile.terrain === "water") fill = tile.waterKind === "sea" ? GROUND.sea : GROUND.river;
-      else if (tile.terrain === "hill") fill = GROUND.hill;
-      else if (tile.plaza) fill = GROUND.plaza;
-      else if (tile.bush) fill = ["#5a8438", "#628c3e", "#547c34", "#6a9444"][(tile.x * 3 + tile.y * 5) % 4];
-      else if (tile.empty) fill = GROUND.empty;
-      else if (tile.terrain === "fertile") fill = GROUND.fertile;
-      else fill = GROUND.cleared;
-      parts.push(`<rect x="${(x - camX) * tilePx}" y="${(y - camY) * tilePx}" width="${tilePx + 0.6}" height="${tilePx + 0.6}" fill="${fill}"/>`);
+      if (!tile || tile.bush || tile.empty || (tile.terrain === "fertile" && !tile.plaza)) continue;
+      const px = (x - camX) * tilePx;
+      const py = (y - camY) * tilePx;
+      parts.push(`<rect x="${px - 1}" y="${py - 1}" width="${tilePx + 2}" height="${tilePx + 2}" fill="${tileFill(tile)}"/>`);
+      if (tile.terrain === "water" && tile.waterKind !== "sea") {
+        river.push([px + tilePx / 2, py + tilePx / 2]);
+      }
     }
   }
-  const w = visCols * tilePx;
-  const h = visRows * tilePx;
+  if (river.length) {
+    const byRow = new Map();
+    for (const [px, py] of river) {
+      const row = Math.round(py);
+      if (!byRow.has(row)) byRow.set(row, []);
+      byRow.get(row).push(px);
+    }
+    const centers = [...byRow.entries()].sort((a, b) => a[0] - b[0]).map(([py, xs]) => [xs.reduce((s, n) => s + n, 0) / xs.length, py]);
+    const line = centers.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
+    parts.push(`<polyline points="${line}" fill="none" stroke="#d4f1fb" stroke-width="${Math.max(3, tilePx * 0.18)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+  }
   return `<svg class="map-ground" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true">${parts.join("")}</svg>`;
 }
 
@@ -661,11 +681,11 @@ export function tileArt(tile, building) {
     return draw ? draw(building) : civicArt("#c9a36a", "#8a5a2b");
   }
   if (tile.siteId && !tile.explored) return ruinArt();
-  if (tile.terrain === "water") return tile.waterKind === "sea" ? waterArt() : riverArt();
+  if (tile.terrain === "water") return "";
   if (tile.terrain === "hill") return hillArt();
   if (tile.plaza) return plazaArt();
   if (tile.bush) return bushArt(tile);
   if (tile.empty) return emptyArt();
   if (tile.terrain === "fertile") return fertileArt();
-  return clearedArt();
+  return emptyArt();
 }
