@@ -286,36 +286,35 @@ export function createUi(root, api) {
             </div>
           </div>
           <aside class="side-dock">
+            <div class="panel-top">
+              <button data-overlay-cycle class="${view.overlay !== "none" ? "primary" : ""}">Overlay · ${view.overlay === "none" ? "map" : view.overlay}</button>
+            </div>
+            <div class="panel-main">
+              <button data-tab="advise" class="panel-wide ${view.tab === "advise" ? "primary" : ""}">Advisors</button>
+              <button data-tab="world" class="panel-wide ${view.tab === "world" ? "primary" : ""}">Empire</button>
+            </div>
+            <div class="panel-small">
+              <button data-tab="city" class="${view.tab === "city" ? "primary" : ""}">City</button>
+              <button data-zoom="-1">Out</button>
+              <button data-zoom="1">In</button>
+              <button data-tab="family" class="${view.tab === "family" ? "primary" : ""}">Family</button>
+            </div>
             <div class="store-list">
               <span>Wheat <b>${r.wheat}</b></span>
               <span>Olives <b>${r.olives}</b></span>
               <span>Clay <b>${r.clay}</b></span>
               <span>Timber <b>${r.timber}</b></span>
-              <span>Pottery <b>${r.pottery}</b></span>
-              <span>Furniture <b>${r.furniture}</b></span>
             </div>
-            <h2>Build</h2>
-            <div class="option-grid">
-              ${BUILD_GROUPS.map((g) => `<button data-group="${g.id}" class="${view.tab === "build" && view.buildGroup === g.id ? "primary" : ""}">${g.name}</button>`).join("")}
-            </div>
-            <h2>Advisors</h2>
-            <div class="option-grid">
-              ${ADVISORS.map((a) => `<button data-advisor="${a.id}" class="${view.tab === "advise" && view.advisor === a.id ? "primary" : ""}">${a.name}</button>`).join("")}
-            </div>
-            <h2>Overlays</h2>
-            <div class="option-grid">
-              ${["none", "water", "food", "crime", "fire", "religion"].map((id) => `<button data-overlay="${id}" class="${view.overlay === id ? "primary" : ""}">${id === "none" ? "Map" : id}</button>`).join("")}
-            </div>
-            <h2>City options</h2>
-            <div class="option-grid">
-              <button data-tab="city" class="${view.tab === "city" ? "primary" : ""}">City</button>
-              <button data-tab="world" class="${view.tab === "world" ? "primary" : ""}">World</button>
-              <button data-tab="family" class="${view.tab === "family" ? "primary" : ""}">Family</button>
-              <button data-tab="tools" class="${view.tab === "tools" ? "primary" : ""}">Tools</button>
-            </div>
+            ${view.tab === "advise" ? `<div class="advisor-grid">${ADVISORS.map((a) => `<button data-advisor="${a.id}" class="${view.advisor === a.id ? "primary" : ""}">${a.name}</button>`).join("")}</div>` : ""}
             <div class="sheet">${panelHtml(state, snap)}</div>
             ${view.tab === "build" ? constructDock(state) : ""}
-            <button class="primary" data-act="end">End turn and pass device</button>
+            <div class="build-grid">
+              ${BUILD_GROUPS.map((g) => `<button data-group="${g.id}" class="${view.tab === "build" && view.buildGroup === g.id ? "primary" : ""}">${g.name}</button>`).join("")}
+              <button data-build="clear">Clear</button>
+              <button data-build="road">Road</button>
+              <button data-tab="tools">Tools</button>
+            </div>
+            <button class="primary end-turn" data-act="end">End turn</button>
           </aside>
         </div>
       </main>
@@ -371,8 +370,6 @@ export function createUi(root, api) {
       const labor = snap.ratings.labor;
       const report = advisorReport(city, view.advisor);
       return `
-        <h2>City advisors</h2>
-        <div class="advisor-nav">${ADVISORS.map((a) => `<button data-advisor="${a.id}" class="${view.advisor === a.id ? "primary" : ""}">${a.name}</button>`).join("")}</div>
         <h3>${report.title}</h3>
         <div class="stat-grid">${report.stats.map(([label, value]) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`).join("")}</div>
         ${graphSvg(city.history, report.series)}
@@ -598,6 +595,12 @@ export function createUi(root, api) {
     }
     if (btn.dataset.overlay) {
       view.overlay = btn.dataset.overlay;
+      render();
+      return;
+    }
+    if (btn.dataset.overlayCycle !== undefined) {
+      const order = ["none", "water", "food", "crime", "fire", "religion"];
+      view.overlay = order[(order.indexOf(view.overlay) + 1) % order.length];
       render();
       return;
     }
