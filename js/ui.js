@@ -1,5 +1,5 @@
 import { BUILDINGS, COLS, DEFAULT_CITY_PICKS, DEFAULT_PLAYER_IDS, FINISHED_GOODS, FOUNDING_CITIES, GODS, HOUSE_LEVELS, LABOR_CATS, MAX_PLAYERS, MIN_PLAYERS, PLAYERS, RAW_GOODS, ROWS, TAX_RATES, TECHS, TRADE_GOODS, WAGE_RATES, WORLD_COLS, WORLD_ROWS, WORLD_TILES, rosterFromIds } from "./data.js";
-import { cityGroundSvg, panelIcon, tileArt, worldGroundSvg } from "./art.js";
+import { cityGroundSvg, tileArt, worldGroundSvg } from "./art.js";
 import { paintCity, tileFromCanvas } from "./viewmap.js";
 import { worldTerrainAt } from "./world.js";
 import { ADVISORS, advisorReport, graphSvg } from "./advisors.js";
@@ -56,10 +56,11 @@ const TABS = [
 const BUILD_GROUPS = [
   { id: "land", name: "Land", hint: "Clear brush, roads, houses, gardens", ids: ["clear", "road", "housing", "insula", "domus", "villa", "garden"] },
   { id: "food", name: "Food", hint: "Farms, fields, pastures, markets", ids: ["wheat", "wheatfield", "vegetables", "vegfield", "olives", "olivegrove", "vineyard", "grapefield", "cattle", "cattlepasture", "sheep", "sheeppasture", "wharf", "granary", "market", "basicmarket", "luxurymarket", "exoticmarket"] },
-  { id: "industry", name: "Industry", hint: "Raw goods and workshops", ids: ["claypit", "sandpit", "timberyard", "ironmine", "goldmine", "marblequarry", "pottery", "glassworks", "clothing", "furniture", "oilworks", "jewelry", "wineworks", "artstudio", "ironworks", "weaponsmith", "armorworks", "warehouse"] },
+  { id: "industry", name: "Industry", hint: "Farms, raw goods, and workshops", ids: ["wheat", "wheatfield", "vegetables", "vegfield", "olives", "olivegrove", "vineyard", "grapefield", "cattle", "sheep", "claypit", "sandpit", "timberyard", "ironmine", "goldmine", "marblequarry", "pottery", "glassworks", "clothing", "furniture", "oilworks", "jewelry", "wineworks", "artstudio", "ironworks", "weaponsmith", "armorworks", "granary", "warehouse", "market"] },
   { id: "forces", name: "Harbor and army", hint: "Docks, forts, drill, navy", ids: ["dock", "caravan", "bridge", "shipbridge", "stables", "barracks", "messhall", "drillyard", "fort", "lightfort", "heavyfort", "cavalryfort", "missilefort", "navyyard", "wall", "tower", "gate"] },
   { id: "decor", name: "Decoration", hint: "Trees, hedges, statues, plazas", ids: ["hedge", "tallhedge", "shrub", "smalltree", "midtree", "talltree", "obelisk", "bust", "statue", "hunterstatue", "riderstatue", "chariotstatue", "wingedstatue", "bench", "milestone", "courtyard", "colonnade", "plaza"] },
   { id: "safety", name: "Water and safety", hint: "Wells, fountains, watch, engineers", ids: ["well", "fountain", "pump", "reservoir", "prefecture", "engineer", "wall"] },
+  { id: "works", name: "Engineering", hint: "Engineers and decorations", ids: ["engineer", "bridge", "shipbridge", "hedge", "tallhedge", "shrub", "smalltree", "midtree", "talltree", "obelisk", "bust", "statue", "hunterstatue", "riderstatue", "chariotstatue", "wingedstatue", "bench", "milestone", "courtyard", "colonnade", "plaza", "garden"] },
   { id: "gods", name: "Gods and shows", hint: "Temples, actors, theaters", ids: ["shrine", "temple", "odeum", "actor", "theater", "gladiator", "amphitheater", "coliseum"] },
   { id: "care", name: "Health and school", hint: "Baths, clinics, schools", ids: ["barber", "baths", "clinic", "hospital", "school", "library"] },
   { id: "hall", name: "City hall", hint: "Forum and senate", ids: ["forum", "senate", "basilica", "plaza"] }
@@ -290,41 +291,39 @@ export function createUi(root, api) {
           <aside class="side-dock ${view.panelHidden ? "hidden-panel" : ""}">
             ${view.panelHidden ? `<button class="panel-show" data-panel-toggle>‹</button>` : `
             <div class="panel-top">
-              <button data-overlay-cycle class="icon-btn ${view.overlay !== "none" ? "primary" : ""}" title="Overlay" aria-label="Overlay">${panelIcon("overlay")}</button>
-              <button data-panel-toggle class="icon-btn" title="Hide panel" aria-label="Hide panel">${panelIcon("hide")}</button>
+              <button data-overlay-cycle class="${view.overlay !== "none" ? "primary" : ""}">Overlay</button>
+              <button data-panel-toggle title="Hide panel">Hide</button>
             </div>
             <div class="panel-main">
-              <button data-tab="advise" class="icon-btn ${view.tab === "advise" ? "primary" : ""}" title="Advisors" aria-label="Advisors">${panelIcon("advisors")}</button>
-              <button data-tab="world" class="icon-btn ${view.tab === "world" ? "primary" : ""}" title="Empire" aria-label="Empire">${panelIcon("empire")}</button>
+              <button data-tab="advise" class="${view.tab === "advise" ? "primary" : ""}">Advisors</button>
+              <button data-tab="world" class="${view.tab === "world" ? "primary" : ""}">Empire</button>
             </div>
             <div class="panel-small">
-              <button data-tab="city" class="icon-btn ${view.tab === "city" ? "primary" : ""}" title="Mission" aria-label="Mission">${panelIcon("mission")}</button>
-              <button data-rotate="-1" class="icon-btn" title="Rotate left" aria-label="Rotate left">${panelIcon("rotl")}</button>
-              <button data-rotate="1" class="icon-btn" title="Rotate right" aria-label="Rotate right">${panelIcon("rotr")}</button>
-              <button data-north class="icon-btn" title="North" aria-label="North">${panelIcon("north")}</button>
+              <button data-tab="city" class="${view.tab === "city" ? "primary" : ""}">Mission</button>
+              <button data-rotate="-1">Left</button>
+              <button data-rotate="1">Right</button>
+              <button data-north>North</button>
             </div>
             <div class="panel-space">${view.tab === "build" ? constructDock(state) : view.message ? `<p>${view.message}</p>` : ""}</div>
             <div class="build-grid">
-              <button data-group="land" class="icon-btn ${view.buildGroup === "land" ? "primary" : ""}" title="Housing" aria-label="Housing">${panelIcon("housing")}</button>
-              <button data-build="clear" class="icon-btn" title="Clear" aria-label="Clear">${panelIcon("clear")}</button>
-              <button data-build="road" class="icon-btn" title="Roads" aria-label="Roads">${panelIcon("roads")}</button>
-              <button data-group="safety" class="icon-btn" title="Water" aria-label="Water">${panelIcon("water")}</button>
-              <button data-group="care" class="icon-btn" title="Health" aria-label="Health">${panelIcon("health")}</button>
-              <button data-group="gods" class="icon-btn" title="Religion" aria-label="Religion">${panelIcon("religion")}</button>
-              <button data-group="care" class="icon-btn" title="Schools" aria-label="Schools">${panelIcon("schools")}</button>
-              <button data-group="gods" class="icon-btn" title="Shows" aria-label="Shows">${panelIcon("shows")}</button>
-              <button data-group="hall" class="icon-btn" title="Forum" aria-label="Forum">${panelIcon("forum")}</button>
-              <button data-group="safety" class="icon-btn" title="Works" aria-label="Works">${panelIcon("works")}</button>
-              <button data-group="forces" class="icon-btn" title="Army" aria-label="Army">${panelIcon("army")}</button>
-              <button data-group="industry" class="icon-btn" title="Industry" aria-label="Industry">${panelIcon("industry")}</button>
-              <button data-group="food" class="icon-btn" title="Farms" aria-label="Farms">${panelIcon("farms")}</button>
-              <button data-group="decor" class="icon-btn" title="Decor" aria-label="Decor">${panelIcon("decor")}</button>
+              <button data-group="land" class="${view.buildGroup === "land" ? "primary" : ""}">Housing</button>
+              <button data-build="clear">Clear</button>
+              <button data-build="road">Roads</button>
+              <button data-group="safety">Water</button>
+              <button data-group="care">Health</button>
+              <button data-group="gods">Religion</button>
+              <button data-group="care">Education</button>
+              <button data-group="gods">Shows</button>
+              <button data-group="hall">Forum</button>
+              <button data-group="works">Works</button>
+              <button data-group="forces">Army</button>
+              <button data-group="industry">Industry</button>
             </div>
             <div class="panel-foot">
-              <button data-undo class="icon-btn" title="Undo" aria-label="Undo">${panelIcon("undo")}</button>
-              <button data-messages class="icon-btn" title="News" aria-label="News">${panelIcon("news")}</button>
-              <button data-rotate="1" class="icon-btn" title="Turn" aria-label="Turn">${panelIcon("turn")}</button>
-              <button data-act="end" class="icon-btn" title="End turn" aria-label="End turn">${panelIcon("end")}</button>
+              <button data-undo>Undo</button>
+              <button data-messages>News</button>
+              <button data-rotate="1">Turn</button>
+              <button data-act="end">End</button>
             </div>`}
           </aside>
         </div>
