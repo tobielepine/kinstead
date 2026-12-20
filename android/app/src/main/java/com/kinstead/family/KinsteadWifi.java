@@ -35,6 +35,7 @@ public class KinsteadWifi {
     private volatile String joinedHost = "";
     private String playerJson = "{}";
     private String pendingJoin = "";
+    private String pendingAction = "";
 
     public KinsteadWifi(Context context) {
         this.context = context.getApplicationContext();
@@ -141,6 +142,23 @@ public class KinsteadWifi {
     }
 
     @JavascriptInterface
+    public String sendAction(String action) {
+        if (joinedHost.isEmpty()) return fail("Join a host before sending an action.");
+        try {
+            return post("http://" + joinedHost + ":" + HTTP_PORT + "/action", action);
+        } catch (Exception error) {
+            return fail("Could not send that action to the host.");
+        }
+    }
+
+    @JavascriptInterface
+    public String takeAction() {
+        String action = pendingAction;
+        pendingAction = "";
+        return action == null ? "" : action;
+    }
+
+    @JavascriptInterface
     public String takeJoin() {
         String join = pendingJoin;
         pendingJoin = "";
@@ -209,6 +227,9 @@ public class KinsteadWifi {
             response = "{\"ok\":true,\"host\":true}";
         } else if (path.startsWith("/state") && request.startsWith("POST")) {
             hostState = body;
+            response = "{\"ok\":true}";
+        } else if (path.startsWith("/action") && request.startsWith("POST")) {
+            pendingAction = body;
             response = "{\"ok\":true}";
         } else {
             response = hostState == null || hostState.isEmpty() ? "{\"ok\":false}" : hostState;

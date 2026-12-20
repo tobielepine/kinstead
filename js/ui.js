@@ -1,9 +1,10 @@
 import { BUILDINGS, COLS, FINISHED_GOODS, FOUNDING_CITIES, GODS, HOUSE_LEVELS, LABOR_CATS, MAX_PLAYERS, MIN_PLAYERS, RAW_GOODS, ROWS, TAX_RATES, TECHS, TRADE_GOODS, WAGE_RATES, WORLD_COLS, WORLD_ROWS, WORLD_TILES, cleanPlayerName, makeNamedRoster, rosterFromState } from "./data.js";
 import { cityGroundSvg, tileArt, worldGroundSvg } from "./art.js";
 import { paintCity, tileFromCanvas } from "./viewmap.js";
+import { startViewFor } from "./map.js";
 import { worldTerrainAt } from "./world.js";
 import { ADVISORS, advisorReport, graphSvg } from "./advisors.js";
-import { joinWifiGame, onPrivateWifi, pullWifiState, pushWifiState, scanWifiGames, startWifiHost, takeWifiJoin, wifiAvailable } from "./wifi.js";
+import { joinWifiGame, onPrivateWifi, pullWifiState, pushWifiState, scanWifiGames, sendWifiAction, startWifiHost, takeWifiAction, takeWifiJoin, wifiAvailable } from "./wifi.js";
 import {
   answerTrivia,
   availableBuildings,
@@ -19,6 +20,7 @@ import {
   endTurn,
   evolveHouseNow,
   adoptWifiPlayer,
+  applyPlayerAction,
   familyTrade,
   fightCity,
   raidCity,
@@ -56,15 +58,17 @@ const TABS = [
 ];
 
 const BUILD_GROUPS = [
-  { id: "land", name: "Land", hint: "Clear brush, roads, houses, gardens", ids: ["clear", "road", "housing", "insula", "domus", "villa", "garden"] },
+  { id: "land", name: "Housing", hint: "One house that evolves with city services", ids: ["housing"] },
   { id: "food", name: "Food", hint: "Farms, fields, pastures, markets", ids: ["wheat", "wheatfield", "vegetables", "vegfield", "olives", "olivegrove", "vineyard", "grapefield", "cattle", "cattlepasture", "sheep", "sheeppasture", "wharf", "granary", "market", "basicmarket", "luxurymarket", "exoticmarket"] },
   { id: "industry", name: "Industry", hint: "Farms, raw goods, and workshops", ids: ["wheat", "wheatfield", "vegetables", "vegfield", "olives", "olivegrove", "vineyard", "grapefield", "cattle", "sheep", "claypit", "sandpit", "timberyard", "ironmine", "goldmine", "marblequarry", "pottery", "glassworks", "clothing", "furniture", "oilworks", "jewelry", "wineworks", "artstudio", "ironworks", "weaponsmith", "armorworks", "granary", "warehouse", "market"] },
   { id: "forces", name: "Harbor and army", hint: "Docks, forts, drill, navy", ids: ["dock", "caravan", "bridge", "shipbridge", "stables", "barracks", "messhall", "drillyard", "fort", "lightfort", "heavyfort", "cavalryfort", "missilefort", "navyyard", "wall", "tower", "gate"] },
   { id: "decor", name: "Decoration", hint: "Trees, hedges, statues, plazas", ids: ["hedge", "tallhedge", "shrub", "smalltree", "midtree", "talltree", "obelisk", "bust", "statue", "hunterstatue", "riderstatue", "chariotstatue", "wingedstatue", "bench", "milestone", "courtyard", "colonnade", "plaza"] },
   { id: "safety", name: "Water and safety", hint: "Wells, fountains, watch, engineers", ids: ["well", "fountain", "pump", "reservoir", "prefecture", "engineer", "wall"] },
   { id: "works", name: "Engineering", hint: "Engineers and decorations", ids: ["engineer", "bridge", "shipbridge", "hedge", "tallhedge", "shrub", "smalltree", "midtree", "talltree", "obelisk", "bust", "statue", "hunterstatue", "riderstatue", "chariotstatue", "wingedstatue", "bench", "milestone", "courtyard", "colonnade", "plaza", "garden"] },
-  { id: "gods", name: "Gods and shows", hint: "Temples, actors, theaters", ids: ["shrine", "temple", "odeum", "actor", "theater", "gladiator", "amphitheater", "coliseum"] },
-  { id: "care", name: "Health and school", hint: "Baths, clinics, schools", ids: ["barber", "baths", "clinic", "hospital", "school", "library"] },
+  { id: "gods", name: "Religion", hint: "Shrines and temples", ids: ["shrine", "temple"] },
+  { id: "care", name: "Health", hint: "Baths, clinics, hospitals", ids: ["barber", "baths", "clinic", "hospital"] },
+  { id: "school", name: "Education", hint: "Schools and libraries", ids: ["school", "library"] },
+  { id: "shows", name: "Shows", hint: "Theaters and games", ids: ["odeum", "actor", "theater", "gladiator", "amphitheater", "coliseum"] },
   { id: "hall", name: "City hall", hint: "Forum and senate", ids: ["forum", "senate", "basilica", "plaza"] }
 ];
 
@@ -98,6 +102,8 @@ export function createUi(root, api) {
     worldCamY: 16,
     worldTarget: "p2",
     buildGroup: null,
+    preview: null,
+    undoState: null,
     tilePx: 42,
     mapW: 0,
     mapH: 0,
@@ -108,6 +114,21 @@ export function createUi(root, api) {
   function roster() {
     if (api.state) return rosterFromState(api.state);
     return makeNamedRoster(view.setupPlayers);
+  }
+
+  function localCity() {
+    const state = api.state;
+    if (!state) return null;
+    return state.cities[state.localPlayerId || state.rosterIds[state.turnIndex]];
+  }
+
+  function focusStartingView() {
+    const city = localCity();
+    if (!city) return;
+    const start = startViewFor(city);
+    view.camX = start.camX;
+    view.camY = start.camY;
+    view.turn = 0;
   }
 
   function escapeHtml(value) {
@@ -195,11 +216,13 @@ export function createUi(root, api) {
           }).join("")}</div>
         </section>
         <button data-act="sandbox" class="${view.sandbox ? "primary" : ""}">${view.sandbox ? "Sandbox on" : "Sandbox off"}</button>
+        <p class="muted">After your name and city, choose how this phone plays.</p>
         <button class="primary" data-act="new" ${setupReady() ? "" : "disabled"}>Play against the game</button>
-        <button data-act="host-wifi" ${setupReady() ? "" : "disabled"}>Host on this Wi-Fi</button>
-        <button data-act="scan-wifi" ${setupReady() ? "" : "disabled"}>Find games on this Wi-Fi</button>
+        <button data-act="host-wifi" ${setupReady() ? "" : "disabled"}>Host</button>
+        <button data-act="join-wifi" ${setupReady() ? "" : "disabled"}>Join</button>
         ${view.wifiGames.map((game) => `<button data-join="${escapeHtml(game.host)}">${escapeHtml(game.name || "Family game")} · ${escapeHtml(game.host)}</button>`).join("")}
         <p class="muted">${wifiAvailable() ? (onPrivateWifi() ? "Private Wi-Fi is ready." : "Connect to the same private Wi-Fi to join another phone.") : "Wi-Fi join is available in the Android app. This screen can still play against the game."}</p>
+        ${view.message ? `<p class="banner">${escapeHtml(view.message)}</p>` : ""}
         <button data-act="title">Back</button>
       </main>
     `;
@@ -289,6 +312,7 @@ export function createUi(root, api) {
           <span>${player.name}</span>
           <span>Treasury <b>${r.coins}</b></span>
           <span>People <b>${city.population}/${city.housing}</b></span>
+          <span>Year <b>${state.year || 127}</b></span>
           <span>Season <b>${state.season}</b></span>
           <span>Actions <b>${state.actionsLeft}</b></span>
           <span>Prosperity <b>${snap.ratings.prosperity ?? 0}</b></span>
@@ -298,7 +322,7 @@ export function createUi(root, api) {
         </div>
         ${city.lastChallengeResult ? `<div class="banner ${city.lastChallengeResult.outcome}">${city.lastChallengeResult.text}</div>` : ""}
         ${city.challenge ? `<div class="banner challenge"><b>${city.challenge.title}.</b> ${city.challenge.text}</div>` : ""}
-        ${view.message ? `<div class="banner">${view.message}</div>` : ""}
+        ${view.message ? `<div class="banner play-status">${view.message}</div>` : ""}
         <p class="rotate-hint">Turn the device sideways. Drag with a finger to pan. Pinch to zoom.</p>
         <div class="play-layout">
           <div class="map-wrap" id="map-view">
@@ -306,37 +330,31 @@ export function createUi(root, api) {
               ${worldView ? `${ground}<div class="map" style="grid-template-columns: repeat(${visCols}, ${view.tilePx}px)">${tiles.join("")}</div>` : view.tab === "advise" ? advisorBoard(state, snap) : `<canvas id="city-canvas" width="${Math.max(320, view.mapW || 640)}" height="${Math.max(240, view.mapH || 360)}"></canvas>`}
             </div>
           </div>
-          <aside class="side-dock ${view.panelHidden ? "hidden-panel" : ""}">
+          <aside class="side-dock ${view.panelHidden ? "hidden-panel" : ""} ${view.buildGroup ? "picking-group" : ""} ${view.preview ? "previewing" : ""}">
             ${view.panelHidden ? `<button class="panel-show" data-panel-toggle>‹</button>` : `
-            <div class="panel-top">
+            ${view.buildGroup ? groupMenu(state) : `${view.preview ? `<div class="panel-space">${panelStatus(state)}</div>` : `<div class="panel-top">
               <button data-overlay-cycle class="${view.overlay !== "none" ? "primary" : ""}">Overlay</button>
-              <button data-panel-toggle title="Hide panel">Hide</button>
-            </div>
-            <div class="panel-main">
               <button data-tab="advise" class="${view.tab === "advise" ? "primary" : ""}">Advisors</button>
               <button data-tab="world" class="${view.tab === "world" ? "primary" : ""}">Empire</button>
+              <button data-panel-toggle title="Hide panel">Hide</button>
             </div>
-            <div class="panel-small">
-              <button data-tab="city" class="${view.tab === "city" ? "primary" : ""}">Mission</button>
-              <button data-rotate="-1">Left</button>
-              <button data-rotate="1">Right</button>
-              <button data-north>North</button>
+            <div class="panel-space">${panelStatus(state)}</div>`}
+            <div class="direct-tools">
+              <button data-build="housing" class="${view.buildType === "housing" ? "primary" : ""}">Housing</button>
+              <button data-build="clear" class="${view.buildType === "clear" ? "primary" : ""}">Clear</button>
+              <button data-build="road" class="${view.buildType === "road" ? "primary" : ""}">Roads</button>
             </div>
-            <div class="panel-space">${view.tab === "build" ? constructDock(state) : view.message ? `<p>${view.message}</p>` : ""}</div>
             <div class="build-grid">
-              <button data-group="land" class="${view.buildGroup === "land" ? "primary" : ""}">Housing</button>
-              <button data-build="clear">Clear</button>
-              <button data-build="road">Roads</button>
               <button data-group="safety">Water</button>
               <button data-group="care">Health</button>
               <button data-group="gods">Religion</button>
-              <button data-group="care">Education</button>
-              <button data-group="gods">Shows</button>
+              <button data-group="school">Education</button>
+              <button data-group="shows">Shows</button>
               <button data-group="hall">Forum</button>
               <button data-group="works">Works</button>
               <button data-group="forces">Army</button>
               <button data-group="industry">Industry</button>
-            </div>
+            </div>`}
             <div class="panel-foot">
               <button data-undo>Undo</button>
               <button data-messages>News</button>
@@ -351,33 +369,39 @@ export function createUi(root, api) {
     `;
   }
 
-  function constructDock(state) {
+  function panelStatus(state) {
+    if (view.preview) {
+      const label = view.preview.buildType === "clear" ? "Clear this bush" : `Place ${BUILDINGS[view.preview.buildType]?.name || "building"}`;
+      return `<div class="action-preview"><b>${label}</b><span>Tile ${view.preview.x + 1}, ${view.preview.y + 1}</span><button class="primary" data-confirm-action>Confirm</button><button data-cancel-action>Cancel</button></div>`;
+    }
+    if (view.message && view.message.length < 80) return `<p>${view.message}</p>`;
+    if (view.buildType === "clear") return `<p>Tap bush, then confirm.</p>`;
+    if (view.buildType === "housing") return `<p>Tap cleared land, then confirm the vacant lot.</p>`;
+    if (view.buildType === "road") return `<p>Tap land, then confirm the road.</p>`;
+    if (view.buildType) return `<p>Tap land, then confirm ${BUILDINGS[view.buildType]?.name || "this building"}.</p>`;
+    return `<p>Choose a building, then tap the map.</p>`;
+  }
+
+  function groupMenu(state) {
     const buildings = Object.fromEntries(availableBuildings(state).map((b) => [b.id, b]));
     const group = BUILD_GROUPS.find((g) => g.id === view.buildGroup);
-    const choices = group
-      ? group.ids.map((id) => {
-          if (id === "clear") {
-            return `<button class="construct-card ${view.buildType === "clear" ? "primary" : ""}" data-build="clear"><b>Clear brush</b><small>Open the land</small></button>`;
-          }
+    if (!group) return "";
+    const chosen = view.buildType && group.ids.includes(view.buildType) ? BUILDINGS[view.buildType]?.name : "";
+    return `<div class="group-menu" aria-label="${group.name} choices">
+      <div class="group-head">
+        <b>${group.name}</b>
+        <button data-group-back="1">Back</button>
+      </div>
+      <div class="panel-space">${view.preview || view.message ? panelStatus(state) : ""}</div>
+      <p class="group-hint">${chosen ? `${chosen} selected. Tap the map to place it.` : "Choose a building, then tap the map."}</p>
+      <div class="group-scroll">
+        ${group.ids.map((id) => {
           const b = buildings[id];
-          return `<button class="construct-card ${view.buildType === id ? "primary" : ""}" data-build="${id}" ${b.locked ? "disabled" : ""}>
-            <span class="construct-art">${tileArt({ terrain: "grass", bush: false, empty: true }, { type: id, level: 0 })}</span>
-            <b>${b.name}${b.locked ? " · locked" : ""}</b>
-            <small>${b.cost.coins || 0} coins</small>
-          </button>`;
-        }).join("")
-      : "";
-    return `
-      <section class="construct-dock" aria-label="Construction panel">
-        ${group ? `<div class="construct-sub">
-          <div class="construct-subhead">
-            <button data-group-back="1">Back</button>
-            <b>${group.name}</b>
-          </div>
-          <div class="construct-choices">${choices}</div>
-        </div>` : ""}
-      </section>
-    `;
+          if (!b) return "";
+          return `<button data-build="${id}" class="${view.buildType === id ? "primary" : ""}" ${b.locked ? "disabled" : ""}>${b.name}${b.locked ? " · locked" : ""}</button>`;
+        }).join("")}
+      </div>
+    </div>`;
   }
 
   function advisorBoard(state, snap) {
@@ -573,16 +597,32 @@ export function createUi(root, api) {
       render();
       return;
     }
-    if (view.tab === "build") {
-      if (view.buildType === "clear") act(clearLand(state, x, y));
-      else act(placeBuilding(state, view.buildType, x, y));
+    if (view.buildType && view.tab !== "world" && view.tab !== "advise") {
+      view.tab = "build";
+      view.preview = { x, y, buildType: view.buildType };
+      view.message = "";
+      render();
       return;
     }
     render();
   }
 
+  function confirmPreview() {
+    if (!view.preview) return;
+    const { x, y, buildType } = view.preview;
+    view.undoState = api.state;
+    view.preview = null;
+    if (view.wifiRole === "join") {
+      const sent = sendWifiAction({ kind: buildType === "clear" ? "clear" : "build", buildType, x, y, name: localPlayer().name });
+      view.message = sent.ok ? "Sent to the host." : sent.reason;
+      render();
+      return;
+    }
+    if (buildType === "clear") act(clearLand(api.state, x, y));
+    else act(placeBuilding(api.state, buildType, x, y));
+  }
+
   function render() {
-    if (nameFieldFocused()) return;
     if (view.screen === "title") renderTitle();
     else if (view.screen === "setup") renderSetup();
     else if (view.screen === "help") renderHelp();
@@ -594,7 +634,7 @@ export function createUi(root, api) {
   function paintVisibleCity() {
     if (view.screen !== "play" || view.tab === "world") return;
     const canvas = root.querySelector("#city-canvas");
-    const city = api.state?.cities?.[api.state.rosterIds[api.state.turnIndex]];
+    const city = localCity();
     if (!canvas || !city) return;
     const width = Math.max(320, canvas.clientWidth || view.mapW || 640);
     const height = Math.max(240, canvas.clientHeight || view.mapH || 360);
@@ -619,9 +659,30 @@ export function createUi(root, api) {
     renderPlay();
   }
 
+  let lastTouchAt = 0;
+  function onButton(btn) {
+    const event = { target: btn };
+    root.dispatchEvent(new Event("kinstead-button"));
+    handleButton(btn);
+  }
+
+  root.addEventListener("pointerup", (event) => {
+    if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
+    const btn = event.target.closest?.("button");
+    if (!btn || btn.disabled) return;
+    lastTouchAt = Date.now();
+    handleButton(btn);
+  });
+
   root.addEventListener("click", (event) => {
+    if (Date.now() - lastTouchAt < 700) return;
     const btn = event.target.closest("button");
     if (!btn) return;
+    handleButton(btn);
+  });
+
+  function handleButton(btn) {
+    const event = { target: btn };
     const state = api.state;
     if (btn.dataset.act === "setup") {
       view.screen = "setup";
@@ -655,7 +716,25 @@ export function createUi(root, api) {
       return;
     }
     if (btn.dataset.undo !== undefined) {
-      view.message = "Nothing to undo.";
+      if (!view.undoState) {
+        view.message = "Nothing to undo.";
+        render();
+        return;
+      }
+      api.replaceState(view.undoState);
+      view.undoState = null;
+      view.preview = null;
+      view.message = "Last action undone.";
+      render();
+      return;
+    }
+    if (btn.dataset.confirmAction !== undefined) {
+      confirmPreview();
+      return;
+    }
+    if (btn.dataset.cancelAction !== undefined) {
+      view.preview = null;
+      view.message = "Action cancelled.";
       render();
       return;
     }
@@ -668,6 +747,7 @@ export function createUi(root, api) {
     if (btn.dataset.overlayCycle !== undefined) {
       const order = ["none", "water", "food", "crime", "fire", "religion"];
       view.overlay = order[(order.indexOf(view.overlay) + 1) % order.length];
+      view.message = view.overlay === "none" ? "Overlay off." : `Overlay: ${view.overlay}.`;
       render();
       return;
     }
@@ -686,8 +766,11 @@ export function createUi(root, api) {
       const player = localPlayer();
       api.newLocalGame(player, view.setupPicks.p1, { sandbox: view.sandbox });
       view.screen = "play";
-      view.tab = "city";
+      view.tab = "build";
       view.buildType = "clear";
+      view.buildGroup = null;
+      view.preview = null;
+      focusStartingView();
       view.empireTarget = api.state.empire?.[0]?.id || "";
       view.familyTarget = api.state.rosterIds.find((id) => id !== player.id) || "";
       if (btn.dataset.act === "host-wifi") {
@@ -702,36 +785,29 @@ export function createUi(root, api) {
       render();
       return;
     }
-    if (btn.dataset.act === "scan-wifi") {
+    if (btn.dataset.act === "join-wifi" || btn.dataset.act === "scan-wifi") {
       view.wifiGames = scanWifiGames();
-      view.message = view.wifiGames.length ? "" : "No family game found on this private Wi-Fi.";
+      view.message = view.wifiGames.length ? "Choose a host on this private Wi-Fi." : "No host found on this private Wi-Fi.";
       render();
       return;
     }
     if (btn.dataset.join) {
-      const joined = joinWifiGame(btn.dataset.join, { name: localPlayer().name, cityId: view.setupPicks.p1 });
+      const host = btn.dataset.join;
+      const joined = joinWifiGame(host, { name: localPlayer().name, cityId: view.setupPicks.p1 });
       if (!joined.ok) {
         view.message = joined.reason;
         render();
         return;
       }
-      const remote = pullWifiState();
-      if (remote) {
-        api.replaceState(remote);
-        const mine = rosterFromState(api.state).find((player) => player.name === localPlayer().name && !player.computer);
-        if (mine) api.state.localPlayerId = mine.id;
-      }
-      view.wifiRole = "join";
-      view.wifiHost = btn.dataset.join;
-      view.screen = "play";
-      view.tab = "city";
-      view.message = "Joined the family game on this private Wi-Fi.";
+      view.message = "Waiting for the host to accept this join.";
       render();
+      void acceptWifiJoin(host);
       return;
     }
     if (btn.dataset.act === "continue") {
       api.continueGame();
       view.screen = "play";
+      focusStartingView();
       render();
       return;
     }
@@ -777,18 +853,24 @@ export function createUi(root, api) {
     if (btn.dataset.group) {
       view.buildGroup = btn.dataset.group;
       view.tab = "build";
+      view.buildType = null;
+      view.preview = null;
+      view.message = "";
       render();
       return;
     }
     if (btn.dataset.groupBack) {
       view.buildGroup = null;
+      view.preview = null;
+      if (!view.buildType) view.buildType = "clear";
       render();
       return;
     }
     if (btn.dataset.build) {
       view.buildType = btn.dataset.build;
       view.tab = "build";
-      view.message = view.buildType === "clear" ? "Tap bush to clear the land." : `Tap cleared land to place ${BUILDINGS[view.buildType].name.toLowerCase()}.`;
+      view.preview = null;
+      view.message = view.buildType === "clear" ? "Tap bush, then confirm." : `Tap land, then confirm ${BUILDINGS[view.buildType].name.toLowerCase()}.`;
       render();
       return;
     }
@@ -879,6 +961,12 @@ export function createUi(root, api) {
       break: () => breakTribute(state),
       "cancel-trivia": () => cancelTrivia(state),
       end: () => {
+        if (view.wifiRole === "join") {
+          const sent = sendWifiAction({ kind: "end", name: localPlayer().name });
+          view.message = sent.ok ? "Turn sent to the host." : sent.reason;
+          render();
+          return null;
+        }
         const result = endTurn(state);
         if (!result.ok) {
           view.message = result.reason;
@@ -906,7 +994,7 @@ export function createUi(root, api) {
       const result = actions[btn.dataset.act]();
       if (result) act(result);
     }
-  });
+  }
 
   const pointers = new Map();
   const clampZoom = (value) => Math.max(22, Math.min(64, value));
@@ -935,7 +1023,7 @@ export function createUi(root, api) {
     player.name = field.value;
     const start = root.querySelector("[data-act=new]");
     if (start) start.disabled = !setupReady();
-    root.querySelectorAll("[data-act=host-wifi], [data-act=scan-wifi]").forEach((button) => {
+    root.querySelectorAll("[data-act=host-wifi], [data-act=join-wifi]").forEach((button) => {
       button.disabled = !setupReady();
     });
   });
@@ -1003,6 +1091,34 @@ export function createUi(root, api) {
   root.addEventListener("pointerup", endPointer);
   root.addEventListener("pointercancel", endPointer);
 
+  async function acceptWifiJoin(host) {
+    let remote = null;
+    let mine = null;
+    for (let i = 0; i < 20; i += 1) {
+      remote = pullWifiState();
+      mine = remote ? rosterFromState(remote).find((player) => player.name === localPlayer().name && !player.computer) : null;
+      if (mine) break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    if (!remote || !mine) {
+      view.message = "The host did not accept this join.";
+      render();
+      return;
+    }
+    api.replaceState(remote);
+    if (mine) api.state.localPlayerId = mine.id;
+    api.save();
+    view.wifiRole = "join";
+    view.wifiHost = host;
+    view.screen = "play";
+    view.tab = "build";
+    view.buildType = "clear";
+    view.buildGroup = null;
+    focusStartingView();
+    view.message = `Joined the host on this private Wi-Fi.`;
+    render();
+  }
+
   function nameFieldFocused() {
     const active = document.activeElement;
     return view.screen === "setup" && Boolean(active?.matches?.("[data-name]"));
@@ -1015,6 +1131,7 @@ export function createUi(root, api) {
     render();
   });
 
+  let lastWifiRevision = 0;
   setInterval(() => {
     if (!api.state || view.screen !== "play") return;
     if (view.wifiRole === "host") {
@@ -1023,22 +1140,45 @@ export function createUi(root, api) {
         api.state = adoptWifiPlayer(api.state, join);
         api.save();
         pushWifiState(api.state);
+        lastWifiRevision = api.state.revision;
         view.message = `${join.name} joined on this private Wi-Fi.`;
         render();
         return;
       }
-      pushWifiState(api.state);
+      const action = takeWifiAction();
+      if (action?.name) {
+        const player = rosterFromState(api.state).find((entry) => entry.name === action.name && !entry.computer);
+        if (player) {
+          const result = applyPlayerAction(api.state, player.id, action);
+          if (result.ok) {
+            api.state = result.state;
+            api.save();
+            view.message = `${player.name}: ${result.message || "action applied"}.`;
+          } else {
+            view.message = result.reason;
+          }
+          pushWifiState(api.state);
+          lastWifiRevision = api.state.revision;
+          render();
+          return;
+        }
+      }
+      if (api.state.revision !== lastWifiRevision) {
+        pushWifiState(api.state);
+        lastWifiRevision = api.state.revision;
+      }
     }
     if (view.wifiRole === "join") {
       const remote = pullWifiState();
       if (remote && remote.revision !== api.state.revision) {
-        const localId = api.state.localPlayerId;
+        const mine = rosterFromState(remote).find((player) => player.name === localPlayer().name && !player.computer);
         api.replaceState(remote);
-        api.state.localPlayerId = localId;
+        if (mine) api.state.localPlayerId = mine.id;
+        api.save();
         render();
       }
     }
-  }, 1200);
+  }, 400);
 
   render();
   return { render, view };

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clearLand, createLocalGame, createNewGame, endTurn, placeBuilding, setTaxRate } from "../js/engine.js";
+import { adoptWifiPlayer, clearLand, createLocalGame, createNewGame, endTurn, placeBuilding, setTaxRate } from "../js/engine.js";
+import { mainRoadReady, startViewFor } from "../js/map.js";
 import { COLS, HOUSE_LEVELS, PLAYERS, isPrivateWifiAddress } from "../js/data.js";
 
 function fertileNear(state, x, y) {
@@ -23,10 +24,12 @@ test("family roster supports up to 10 separate cities", () => {
   const state = createNewGame(PLAYERS.map((p) => p.id));
   assert.equal(state.rosterIds.length, 10);
   assert.equal(Object.keys(state.cities).length, 10);
+  const before = state.cities.brother.buildings.length;
+  const nieceBefore = state.cities.niece.buildings.length;
   const placed = placeBuilding(state, "road", 0, 0);
   assert.equal(placed.ok, true);
-  assert.equal(placed.state.cities.brother.buildings.length, 1);
-  assert.equal(placed.state.cities.niece.buildings.length, 0);
+  assert.equal(placed.state.cities.brother.buildings.length, before + 1);
+  assert.equal(placed.state.cities.niece.buildings.length, nieceBefore);
 });
 
 test("private wifi addresses are the only join addresses", () => {
@@ -45,6 +48,44 @@ test("one phone starts a local player against the game", () => {
   assert.equal(ended.ok, true);
   assert.equal(ended.state.localPlayerId, "p1");
   assert.equal(ended.state.season, 2);
+  assert.equal(ended.state.year, 127);
+});
+
+test("every city has an empire road and a readable start view", () => {
+  for (const cityId of ["genoa", "lugdunum", "capua"]) {
+    const city = createLocalGame({ id: "p1", name: "Ada" }, cityId).cities.p1;
+    assert.equal(mainRoadReady(city), true, `${cityId} main road`);
+    const view = startViewFor(city);
+    const visible = city.tiles.filter((tile) => tile.x >= view.camX && tile.x < view.camX + 16 && tile.y >= view.camY && tile.y < view.camY + 12);
+    if (city.setting === "sea") assert.ok(visible.some((tile) => tile.waterKind === "sea"), "sea start view");
+    if (city.setting === "river") assert.ok(visible.some((tile) => tile.terrain === "water"), "river start view");
+    assert.ok(city.buildings.some((building) => building.mainRoad && building.x >= view.camX && building.x < view.camX + 18 && building.y >= view.camY && building.y < view.camY + 14), `${cityId} road in start view`);
+  }
+});
+
+test("a vacant lot costs nothing and welcomes people", () => {
+  let state = createLocalGame({ id: "p1", name: "Ada" }, "lugdunum");
+  const city = state.cities.p1;
+  const spot = city.tiles.find((tile) => tile.bush && tile.terrain !== "water" && tile.terrain !== "hill" && !city.buildings.some((building) => building.x === tile.x && building.y === tile.y));
+  state = clearLand(state, spot.x, spot.y).state;
+  const coins = state.cities.p1.resources.coins;
+  const housed = placeBuilding(state, "housing", spot.x, spot.y);
+  assert.equal(housed.ok, true, housed.reason);
+  assert.equal(housed.state.cities.p1.resources.coins, coins);
+  assert.ok(housed.state.cities.p1.population > 0);
+  const ended = endTurn(housed.state);
+  assert.equal(ended.ok, true);
+  assert.ok(ended.state.cities.p1.population > 0, "founding settlers stayed after the first season");
+});
+
+test("a joining phone receives the city it chose", () => {
+  const hosted = createLocalGame({ id: "p1", name: "Hosta" }, "genoa");
+  const joined = adoptWifiPlayer(hosted, { name: "Joiner", cityId: "lugdunum" });
+  const guest = joined.roster.find((player) => player.name === "Joiner");
+  assert.ok(guest);
+  assert.equal(guest.computer, false);
+  assert.equal(joined.cities[guest.id].cityId, "lugdunum");
+  assert.equal(joined.cities[guest.id].name, "Lugdunum");
 });
 
 test("players keep the names entered at the start", () => {

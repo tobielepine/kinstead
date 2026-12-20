@@ -275,7 +275,7 @@ export const BUILDINGS = {
     id: "housing",
     name: "Vacant lot",
     short: "Lot",
-    cost: { coins: 45 },
+    cost: { coins: 0 },
     unlockTech: null,
     jobs: 0,
     labor: null,

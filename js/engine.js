@@ -29,7 +29,7 @@ import {
   TRADE_GOODS
 } from "./data.js";
 import { defaultSensors } from "./save.js";
-import { createMap } from "./map.js";
+import { createMap, layMainRoad } from "./map.js";
 import { createWorld, partiesNear, pathToward, restoreWorld, siteById } from "./world.js";
 import {
   adjacentToRoad,
@@ -165,7 +165,7 @@ function emptyResources() {
   };
 }
 
-function createCity(player, founding) {
+export function createCity(player, founding) {
   const setting = founding.setting || "river";
   const laborPriority = {};
   LABOR_CATS.forEach((cat, i) => {
@@ -173,7 +173,7 @@ function createCity(player, founding) {
   });
   const gods = {};
   for (const god of GODS) gods[god.id] = 50;
-  return {
+  const city = {
     ownerId: player.id,
     cityId: founding.id,
     name: founding.name,
@@ -228,6 +228,8 @@ function createCity(player, founding) {
     conqueredBy: null,
     nextTempleGod: "jupiter"
   };
+  layMainRoad(city);
+  return city;
 }
 
 export function createNewGame(selected = DEFAULT_PLAYER_IDS, cityPicks = {}, options = {}) {
@@ -259,6 +261,7 @@ export function createNewGame(selected = DEFAULT_PLAYER_IDS, cityPicks = {}, opt
     sandbox: Boolean(options.sandbox),
     revision: 1,
     season: 1,
+    year: 127,
     turnIndex: 0,
     actionsLeft: ACTIONS_PER_TURN,
     players,
@@ -352,14 +355,42 @@ export function adoptWifiPlayer(state, remote) {
   slot.name = name;
   slot.computer = false;
   slot.human = true;
-  slot.cityName = remote.cityName || slot.cityName;
-  if (remote.cityId && next.cities[slot.id]) {
-    next.cityPicks[slot.id] = remote.cityId;
+  slot.cityName = remote.cityName || foundingCityById(remote.cityId)?.name || slot.cityName;
+  const founding = foundingCityById(remote.cityId) || foundingCityById(next.cityPicks?.[slot.id]);
+  if (founding) {
+    next.cityPicks[slot.id] = founding.id;
+    next.cities[slot.id] = createCity({ id: slot.id, name }, founding);
+    const site = (next.world?.sites || []).find((entry) => entry.ownerId === slot.id);
+    if (site) {
+      site.name = founding.name;
+      site.cityId = founding.id;
+      site.setting = founding.setting;
+      site.x = founding.worldX;
+      site.y = founding.worldY;
+    }
+    const party = next.world?.parties?.[slot.id];
+    if (party && site) {
+      party.x = site.x;
+      party.y = site.y;
+    }
   }
   next.wifi = { ...(next.wifi || {}), peers: [...((next.wifi && next.wifi.peers) || []), { id: slot.id, name }] };
   log(next, `${name} joined on the same private Wi-Fi.`);
   bump(next, cityOf(next));
   return next;
+}
+
+export function applyPlayerAction(state, playerId, action) {
+  const next = clone(state);
+  const hostId = next.localPlayerId;
+  next.localPlayerId = playerId;
+  let result;
+  if (action?.kind === "clear") result = clearLand(next, action.x, action.y);
+  else if (action?.kind === "build") result = placeBuilding(next, action.buildType, action.x, action.y);
+  else if (action?.kind === "end") result = endTurn(next);
+  else return { ok: false, reason: "Unknown action.", state };
+  if (result.state) result.state.localPlayerId = hostId;
+  return result;
 }
 
 export function clearLand(state, x, y) {
@@ -1253,6 +1284,15 @@ export function forecast(state) {
   return until === 0 ? "A city challenge will arrive after this season." : `Next challenge in about ${until} season(s).`;
 }
 
+function advanceCalendar(state) {
+  state.year = state.year || 127;
+  state.season = (state.season || 1) + 1;
+  if (state.season > 4) {
+    state.season = 1;
+    state.year += 1;
+  }
+}
+
 export function endTurn(state) {
   let next = clone(state);
   if (next.pendingTrivia) return { ok: false, reason: "Finish or close the question first.", state };
@@ -1274,9 +1314,9 @@ export function endTurn(state) {
   const seasonNotes = [];
   if (next.localPlayerId) {
     next = playComputerCities(next);
-    next.season += 1;
+    advanceCalendar(next);
     next.actionsLeft = ACTIONS_PER_TURN;
-    seasonNotes.push(`Season ${next.season} begins.`);
+    seasonNotes.push(`Year ${next.year}, season ${next.season} begins.`);
     for (const p of rosterOf(next)) {
       const c = next.cities[p.id];
       c.seasonsSinceChallenge += 1;
@@ -1298,8 +1338,8 @@ export function endTurn(state) {
   next.turnIndex = (next.turnIndex + 1) % roster.length;
   next.actionsLeft = ACTIONS_PER_TURN;
   if (next.turnIndex === 0) {
-    next.season += 1;
-    seasonNotes.push(`Season ${next.season} begins.`);
+    advanceCalendar(next);
+    seasonNotes.push(`Year ${next.year}, season ${next.season} begins.`);
     for (const p of roster) {
       const c = next.cities[p.id];
       c.seasonsSinceChallenge += 1;

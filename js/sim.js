@@ -1031,7 +1031,8 @@ export function migrate(city, notes) {
     notes.push(`${city.name} workers live too far from their jobs.`);
   }
 
-  if (city.population > 0 && (attraction <= 38 || city.resources.food <= 0 || (labor.unemploymentRate >= 0.2 && attraction < 50) || taxDisgruntled(city))) {
+  const foundingCamp = city.population <= 12 && city.buildings.filter((b) => b.type === "housing").length <= 2;
+  if (city.population > 0 && (city.resources.food <= 0 || (!foundingCamp && (taxDisgruntled(city) || attraction <= 38 || (labor.unemploymentRate >= 0.2 && attraction < 50))))) {
     let leave = attraction <= 30 || city.resources.food <= 0 ? 3 : 1;
     for (const house of city.buildings.filter((b) => b.type === "housing")) {
       const gone = Math.min(house.residents || 0, leave);
